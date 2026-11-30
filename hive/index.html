@@ -452,21 +452,23 @@
   html.gece .grafik { --gr-zemin: #221408; box-shadow: 0 18px 50px rgba(0,0,0,.6); }
   .grafik .gr-bas { display: flex; align-items: center; justify-content: space-between; font-size: 15px; }
   .grafik .gr-kapat { border: 0; background: none; font-size: 22px; line-height: 1; cursor: pointer; color: var(--muted); }
-  .grafik .gr-et { margin: 8px 0 4px; font: 700 11px system-ui; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
-  .grafik .gr-svg { width: 100%; height: auto; display: block; }
-  .grafik .gr-svg text { font: 700 10px system-ui; fill: var(--ink); text-anchor: middle; } .grafik .gr-svg text.gr-alt { font-weight: 500; fill: var(--muted); text-anchor: start; }
+  .gr-et { margin: 8px 0 4px; font: 700 11px system-ui; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .gr-svg { width: 100%; height: auto; display: block; }
+  .gr-svg text { font: 700 10px system-ui; fill: var(--ink); text-anchor: middle; } .gr-svg text.gr-alt { font-weight: 500; fill: var(--muted); text-anchor: start; }
   /* series: bought names, gift names, payments, distinct payers. The two colours that share a chart stay apart for colour-blind eyes, by day and at night. */
-  .grafik .gr-alinan { fill: #D97706; background: #D97706; } .grafik .gr-hediye { fill: #0D9488; background: #0D9488; }
-  .grafik .gr-odeme { fill: #16A34A; background: #16A34A; } .grafik .gr-odeyen { fill: #7C3AED; background: #7C3AED; stroke: var(--gr-zemin); stroke-width: 2; }
-  .grafik .gr-eksen { stroke: var(--line); stroke-width: 1; } .grafik .gr-vurgu { fill: var(--alan); } .grafik .gr-hit { fill: transparent; cursor: pointer; outline: none; }
-  .grafik .gr-lej { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0 0 4px; font-size: 11px; color: var(--muted); } .grafik .gr-lej span { display: inline-flex; align-items: center; gap: 5px; }
-  .grafik .gr-k { width: 10px; height: 10px; border-radius: 3px; display: inline-block; } .grafik .gr-k.yuvarlak { border-radius: 50%; }
-  .grafik .gr-oku { min-height: 2.8em; margin: 8px 0 0; font-size: 12px; } .grafik .gr-bos { padding: 14px 0; border-bottom: 1px solid var(--line); font-size: 12px; color: var(--muted); text-align: center; }
-  .grafik .gr-tablo { margin: 2px 0 8px; font-size: 12px; } .grafik .gr-tablo summary { cursor: pointer; color: var(--muted); }
-  .grafik .gr-tablo table { width: 100%; margin-top: 6px; border-collapse: collapse; } .grafik .gr-tablo th, .grafik .gr-tablo td { padding: 3px 4px; text-align: right; border-bottom: 1px solid var(--line); }
-  .grafik .gr-tablo th:first-child, .grafik .gr-tablo td:first-child { text-align: left; } .grafik .gr-tablo th { font-weight: 600; color: var(--muted); }
-  .grafik .gr-svg text.gr-alt[text-anchor="end"] { text-anchor: end; }
-  .grafik .gr-say { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 10px 0 6px; text-align: center; } .grafik .gr-say b { display: block; font-size: 18px; } .grafik .gr-say span { font-size: 11px; color: var(--muted); }
+  .gr-alinan { fill: #D97706; background: #D97706; } .gr-hediye { fill: #0D9488; background: #0D9488; }
+  .gr-odeme { fill: #16A34A; background: #16A34A; } .gr-odeyen { fill: #7C3AED; background: #7C3AED; stroke: var(--gr-zemin); stroke-width: 2; }
+  .gr-eksen { stroke: var(--line); stroke-width: 1; } .gr-vurgu { fill: var(--alan); } .gr-hit { fill: transparent; cursor: pointer; outline: none; }
+  .gr-lej { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0 0 4px; font-size: 11px; color: var(--muted); } .gr-lej span { display: inline-flex; align-items: center; gap: 5px; }
+  .gr-k { width: 10px; height: 10px; border-radius: 3px; display: inline-block; } .gr-k.yuvarlak { border-radius: 50%; }
+  .gr-oku { min-height: 2.8em; margin: 8px 0 0; font-size: 12px; } .gr-bos { padding: 14px 0; border-bottom: 1px solid var(--line); font-size: 12px; color: var(--muted); text-align: center; }
+  .gr-tablo { margin: 2px 0 8px; font-size: 12px; } .gr-tablo summary { cursor: pointer; color: var(--muted); }
+  .gr-tablo table { width: 100%; margin-top: 6px; border-collapse: collapse; } .gr-tablo th, .gr-tablo td { padding: 3px 4px; text-align: right; border-bottom: 1px solid var(--line); }
+  .gr-tablo th:first-child, .gr-tablo td:first-child { text-align: left; } .gr-tablo th { font-weight: 600; color: var(--muted); }
+  .gr-svg text.gr-alt[text-anchor="end"] { text-anchor: end; }
+  .gr-say { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 10px 0 6px; text-align: center; } .gr-say b { display: block; font-size: 18px; } .gr-say span { font-size: 11px; color: var(--muted); }
+  .a-hafta { --gr-zemin: #FFFAF0; margin-top: 12px; padding-top: 6px; border-top: 1px solid var(--line); } html.gece .a-hafta { --gr-zemin: #221408; }
+  .gr-izgara { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 6px 28px; } .gr-izgara > div { max-width: 460px; } .gr-ari { fill: #7C3AED; background: #7C3AED; }
   .grafik .gr-not { display: block; font-size: 11px; color: var(--muted); }
   /* profile, menu, receipts (Nov 2026) */
   #oda .a-profil { font: 700 clamp(16px, 1.4vw, 20px) system-ui; color: var(--vurgu); margin-bottom: 2px; overflow-wrap: anywhere; }

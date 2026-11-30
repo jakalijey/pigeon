@@ -4,6 +4,14 @@ What changed in Pigeon, newest first. The app at <https://pigeon.heylogram.com> 
 
 Versions: the app and its server are numbered here (0.x while the name rules can still grow). The SDK has its own number on npm as [`pigeon-nim`](https://www.npmjs.com/package/pigeon-nim); a release that changes it says so.
 
+## 0.12.1 (30 November 2026): Your own numbers, every week
+
+- **For every name owner.** The usage chart of 0.12.0 shows the whole registry. Now every owner also gets their own: the Bees tab of a cell shows visits to the site, new bees and paid sales (shop orders and QR till sales, with their NIM) for every week. Tap a week to read it; "Show as a table" lists them all. Only the owner sees these numbers.
+- **Visits per day.** Hive kept only today's and the total visit count; from 30 November 2026 it also keeps visits per day (the last 120 days), so visits per week start from that date. New bees and sales count back from the start, because their times were always kept.
+- **Server.** `GET /api/haftalik/<name>` with the owner's session answers `{ ziyaretBaslangic, haftalar: [{ start, ziyaret, ari, satis, nim }] }` (weeks start on Monday 00:00 UTC; `ziyaret` is null before visits were kept per day). The Hive server was redeployed with only this change.
+
+<p><img src="docs/hive-owner-weekly.png" width="520" alt="A cell owner's weekly numbers with sample data: visits, new bees and sales per week"> <img src="docs/hive-owner-weekly-phone.png" width="200" alt="The same on a phone"></p>
+
 ## 0.12.0 (30 November 2026): Payments per week
 
 - **Payments per week.** Tapping the counters in the hive window opens two charts on the same weeks: new names, with gift names (a gift code or a gift from the registry) apart from bought ones, and payments, with the distinct wallets that paid. Tap or hover a week to read its numbers; "Show as a table" lists every week. This was the last November item of the roadmap, due on 28 November.

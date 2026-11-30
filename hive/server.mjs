@@ -28,7 +28,7 @@ const IDENTICONS = process.env.IDENTICONS || 'C:/nim-isim/server/node_modules/@n
 // Quota (per name). Requests over it are rejected; an owner cannot fill the server without a paid tier.
 export const KOTA = { depoBayt: 1024 * 1024, gunlukIslem: 50000, anahtarBoyu: 64 };
 
-// --- local data: { siteler: {name: {baslik, yayin}}, ziyaret: {name: {gun, bugun, toplam}}, depo: {name: {key: value}}, islem: {name: {gun, sayi}} }
+// --- local data: { siteler: {name: {baslik, yayin}}, ziyaret: {name: {gun, bugun, toplam}}, ziyaretGun: {name: {YYYY-MM-DD: visits}} (the last 120 days), depo: {name: {key: value}}, islem: {name: {gun, sayi}} }
 let veri = { siteler: {}, ziyaret: {}, depo: {}, islem: {}, kullanici: {} };
 try { veri = { ...veri, ...JSON.parse(readFileSync(VERI, 'utf8')) }; } catch {}
 let kirli = false;
@@ -56,6 +56,7 @@ if (!CANLI && !veri.ornekKuruldu) {
 
 const DB = veritabani(VERI_KOK);
 // demo wallet: owner of the sample names (local demo only)
+if (!veri.ziyaretBaslangic) { veri.ziyaretBaslangic = Date.now(); kirli = true; }   // visits are kept per day from this moment on
 const demo = demoCuzdan(veri.demoGizli); if (!veri.demoGizli) { veri.demoGizli = demo.gizli; kirli = true; }
 veri.ayarlar ||= {};
 
@@ -103,7 +104,7 @@ async function ariSirasi(n) {
   ariSiraOnbellek.set(n, { dizi, zaman: Date.now() }); if (ariSiraOnbellek.size > 500) ariSiraOnbellek.delete(ariSiraOnbellek.keys().next().value);
   return dizi;
 }
-function sayacSil(n) { delete veri.ziyaret[n]; if (veri.kullanici) delete veri.kullanici[n]; ariSiraOnbellek.delete(n); kirli = true; }
+function sayacSil(n) { delete veri.ziyaret[n]; if (veri.ziyaretGun) delete veri.ziyaretGun[n]; if (veri.kullanici) delete veri.kullanici[n]; ariSiraOnbellek.delete(n); kirli = true; }
 // every address an app itself reports as its user: its own list (above) and, for the registry app (Pigeon), every name owner
 function uygulamaAdresleri(n) {
   const m = new Map(uygulamaListesi.get(n)?.adresler || []);
@@ -115,6 +116,34 @@ function ziyaretBugun(n) { const z = veri.ziyaret[n]; return z && z.gun === bugu
 function depoBayt(n) { return Buffer.byteLength(JSON.stringify(veri.depo[n] || {})); }
 function islemBugun(n) { const x = veri.islem[n]; return x && x.gun === bugun() ? x.sayi : 0; }
 function islemSay(n) { const x = veri.islem[n]; if (!x || x.gun !== bugun()) veri.islem[n] = { gun: bugun(), sayi: 1 }; else x.sayi++; kirli = true; }
+
+// visits to a name's site: today's and the total count, and per day (UTC, the last 120 days) for the owner's weekly chart
+function ziyaretSay(n) {
+  const z = veri.ziyaret[n], g = bugun();
+  if (!z || z.gun !== g) veri.ziyaret[n] = { gun: g, bugun: 1, toplam: (z?.toplam || 0) + 1 }; else { z.bugun++; z.toplam++; }
+  const gunluk = ((veri.ziyaretGun ||= {})[n] ||= {}); gunluk[g] = (gunluk[g] || 0) + 1;
+  const gunler = Object.keys(gunluk); if (gunler.length > 120) for (const x of gunler.sort().slice(0, gunler.length - 120)) delete gunluk[x];
+  kirli = true;
+}
+// The owner's numbers per week (weeks start on Monday 00:00 UTC, the last 12): visits, new bees (by the time each bee first arrived:
+// sign-in, sub-name or the app's own list), paid sales (shop orders + QR till) and their NIM. A week that ended before visits were kept per day has ziyaret: null.
+const HAFTA_MS = 7 * 864e5;
+const haftaBasi = (ms) => { const d = new Date(ms); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - ((d.getUTCDay() + 6) % 7)); };
+async function haftalik(n, simdi = Date.now()) {
+  const arilar = (await ariSirasi(n)).map(([, z]) => Number(z) || 0).filter((t) => t > 0);
+  const satislar = [...Object.values(veri.siparis?.[n] || {}), ...Object.values(veri.kasa?.[n] || {})].filter((s) => s?.durum === 'odendi')
+    .map((s) => ({ t: Number(s.odeme?.zaman || s.zaman) || 0, luna: Number(s.value) || 0 })).filter((s) => s.t > 0);
+  const gunler = Object.entries(veri.ziyaretGun?.[n] || {}).map(([g, x]) => ({ t: Date.parse(g + 'T00:00:00Z'), x: Number(x) || 0 })).filter((g) => g.t > 0);
+  const son = haftaBasi(simdi), zamanlar = [...arilar, ...satislar.map((s) => s.t), ...gunler.map((g) => g.t)].filter((t) => t <= simdi);
+  const ilk = Math.max(zamanlar.length ? haftaBasi(Math.min(...zamanlar)) : son, son - 11 * HAFTA_MS);
+  const hf = []; for (let b = ilk; b <= son; b += HAFTA_MS) hf.push({ start: b, ziyaret: 0, ari: 0, satis: 0, luna: 0 });
+  const kova = (t) => (t >= ilk && t <= simdi ? hf[Math.floor((t - ilk) / HAFTA_MS)] : null);
+  for (const t of arilar) { const w = kova(t); if (w) w.ari++; }
+  for (const s of satislar) { const w = kova(s.t); if (w) { w.satis++; w.luna += s.luna; } }
+  for (const g of gunler) { const w = kova(g.t); if (w) w.ziyaret += g.x; }
+  const bas = veri.ziyaretBaslangic || simdi;
+  return { ziyaretBaslangic: bas, haftalar: hf.map(({ luna, ...w }) => ({ ...w, ziyaret: w.start + HAFTA_MS <= bas ? null : w.ziyaret, nim: luna / LUNA })) };
+}
 
 // --- SALES: Hive only issues the bill and watches the chain; money goes from the buyer DIRECTLY to the name owner.
 // Products live in the owner's SIGNED settings: key "urunler" = JSON [{ id, ad (name), fiyat (price in NIM), stok (stock) }]. An order = a payment request
@@ -472,7 +501,7 @@ async function siteSun(req, res, n, yol) {
   if (!dosya.startsWith(kok + sep)) return gonder(res, 403, { hata: 'yasak' });
   if (!existsSync(dosya) || statSync(dosya).isDirectory()) dosya = join(kok, 'index.html');      // single-page app
   if (!existsSync(dosya)) return gonder(res, 404, { hata: 'site yok' });
-  if (dosya.endsWith('index.html') && ilkZiyaret(req, n)) { const z = veri.ziyaret[n]; if (!z || z.gun !== bugun()) veri.ziyaret[n] = { gun: bugun(), bugun: 1, toplam: (z?.toplam || 0) + 1 }; else { z.bugun++; z.toplam++; } kirli = true; }
+  if (dosya.endsWith('index.html') && ilkZiyaret(req, n)) ziyaretSay(n);
   const tur = TIPLER[extname(dosya).toLowerCase()]; if (!tur) return gonder(res, 404, { hata: 'dosya_turu_yok' });
   res.writeHead(200, { 'content-type': tur, 'cache-control': 'no-cache', ...KUTU }); res.end(dosya.endsWith('.html') ? kopruEkle(readFileSync(dosya)) : readFileSync(dosya));
 }
@@ -663,6 +692,11 @@ const sunucu = createServer(async (req, res) => {
       mkdirSync(k, { recursive: true }); eskiler(); writeFileSync(join(k, ad + '.' + tur), b);
       return gonder(res, 200, { ok: true, ad, adres: '/m/' + n + '/' + ad + '?v=' + Date.now() });
     }
+    // --- the owner's numbers per week (Bees card; also for the owner's own tools): visits, new bees, paid sales
+    if ((m = p.match(/^\/api\/haftalik\/([a-z0-9-]{1,32})$/)) && req.method === 'GET') {
+      const n = m[1]; if (!bilinen(n)) return gonder(res, 404, { hata: 'isim yok' }); if (!yetkili(req, n)) return gonder(res, 401, { hata: 'giris_gerekli' });
+      return gonder(res, 200, await haftalik(n));
+    }
     if ((m = p.match(/^\/api\/arilar\/([a-z0-9-]{1,32})$/)) && req.method === 'GET') {
       const n = m[1]; if (!bilinen(n)) return gonder(res, 404, { hata: 'isim yok' });
       // ?adet=10&sayfa=3 gives one page (a cell may have hundreds of thousands of bees: only that page's names are looked up);
@@ -792,8 +826,7 @@ const sunucu = createServer(async (req, res) => {
       const n = m[1]; if (!bilinen(n)) return gonder(res, 404, { hata: 'isim yok' });
       otoBagla(n, String(req.headers.origin || '')).catch(() => {});
       if (!ilkZiyaret(req, n)) return gonder(res, 200, { bugun: ziyaretBugun(n) });
-      const z = veri.ziyaret[n]; if (!z || z.gun !== bugun()) veri.ziyaret[n] = { gun: bugun(), bugun: 1, toplam: (z?.toplam || 0) + 1 }; else { z.bugun++; z.toplam++; }
-      kirli = true; return gonder(res, 200, { bugun: veri.ziyaret[n].bugun });
+      ziyaretSay(n); return gonder(res, 200, { bugun: veri.ziyaret[n].bugun });
     }
     // publish a site (demo): the cell fills with honey
     if ((m = p.match(/^\/api\/site\/([a-z0-9-]{1,32})$/)) && req.method === 'POST') {

@@ -249,6 +249,7 @@ async function odaCiz(yeni) {
     i.oninput = yaz; i.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); islem('bahsisGonder', i); } }; yaz();
   }
   if ($('ariL')) { if (!$('ariL').hidden) arilariYaz(p.isim); const dug = $('odaIc').querySelector('.ari-ac'); if (dug) ariAcBagla(dug, p); }
+  if ($('aHafta')) haftaDoldur(p);
   if ($('alanListe')) alanlariYaz(p);
   if ($('odemeK')) odemeBagla(p);
   if ($('siparisListe')) siparisleriYaz(p);
@@ -420,7 +421,8 @@ function icYuz(d) {
     <div class="ariL" id="ariL"></div>
     ${v.isimler ? '' : `<div class="not">${L('Arı isimleri ziyaretçilere kapalı; Görünüm\'den açabilirsin. Sayılar yine görünür.', 'Bee names are hidden from visitors; turn them on in My page. The counts still show.')}</div>`}
     ${p.kullanici || p.ziyaret?.toplam ? `<button type="button" class="a-site-kaldir" data-is="sayacSifirla">${L('Sayaçları sıfırla', 'Reset the counters')}</button>` : ''}
-    <div class="not">${L('Arı = imzayla giren kullanıcı ya da alt isim sahibi; kaybolmaz. Soluk arı = bugün uğrayan ziyaretçi. Kendi sitende tek satır varsa her ziyaretçi sayılır (aynı kişi günde bir kez).', 'Bee = a user who signed in or owns a sub-name; never disappears. Faint bee = a visitor today. With the one line on your own site every visitor counts (once a day per person).')}</div></div>`;
+    <div class="not">${L('Arı = imzayla giren kullanıcı ya da alt isim sahibi; kaybolmaz. Soluk arı = bugün uğrayan ziyaretçi. Kendi sitende tek satır varsa her ziyaretçi sayılır (aynı kişi günde bir kez).', 'Bee = a user who signed in or owns a sub-name; never disappears. Faint bee = a visitor today. With the one line on your own site every visitor counts (once a day per person).')}</div>
+    <div class="a-hafta" id="aHafta" hidden></div></div>`;
   const pano = {
     genel: (yeni ? `<div class="a-kart s12 a-gel"><h3>${L('İlk adımlar', 'First steps')}</h3><div class="ilk"><div class="tamam"><i>1</i>${L('İsim senin: ', 'The name is yours: ')}${esc(p.isim)}.nim</div><div><i>2</i>${L('Siteni yayınla: peteğe bal dolsun', 'Publish your site: fill the cell with honey')}</div><div><i>3</i>${L('Alt isim aç: arılar gelsin', 'Open sub-names: let the bees come')}</div></div></div>` : '')
       + kKasa('s5') + kGorunum('s7') + kSite('s12') + (site?.dis ? '' : kAlan('s12')),
@@ -1194,9 +1196,55 @@ async function islem(ne, el) {
   await yukle();
 }
 
-// ---- usage chart, per week (weeks start on Monday 00:00 UTC): new .nim names with gift names apart, and payments with the distinct wallets that paid.
-// Pigeon's /api/stats gives both (`weeks`). Without it (an older Pigeon, no answer) the names are counted here from the hive and there is no payments chart.
+// ---- weekly bar charts (weeks start on Monday 00:00 UTC), shared by the hive window's usage card and the owner's Bees card
 const haftaBasi = (ms) => { const d = new Date(ms); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - ((d.getUTCDay() + 6) % 7)); };
+const HAFTA_MS = 7 * 864e5, GR_G = 300, GR_Y = 96, r1 = (v) => Math.round(v * 10) / 10;
+const haftaGun = (t) => new Date(t).toLocaleDateString(dil === 'tr' ? 'tr-TR' : 'en-US', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+const haftaBasligi = (h, buHafta) => (buHafta ? L('Bu hafta', 'This week') : L(`${haftaGun(h.start)} haftası`, `Week of ${haftaGun(h.start)}`));
+const haftaLejant = (kalemler) => `<div class="gr-lej">${kalemler.map(([sinif, ad]) => `<span><i class="gr-k ${sinif}"></i>${ad}</span>`).join('')}</div>`;
+// One chart. yigin: the stacked series, bottom first, [[field, class], ...]; nokta: [field, class] drawn as a dot on the same scale, or null.
+// Bars are rounded at the data end and square on the baseline; only the latest week and the highest one carry their total (the rest is in the readout and the table).
+function haftaGrafik(hf, yigin, nokta, ad) {
+  const n = hf.length, taban = GR_Y - 15, tavan = 14, gen = GR_G / n, en = Math.min(22, gen * 0.64);
+  const sayi = (h, k) => Number(h[k]) || 0, toplam = (h) => yigin.reduce((t, [k]) => t + sayi(h, k), 0);
+  const tepe = Math.max(1, ...hf.map((h) => Math.max(toplam(h), nokta ? sayi(h, nokta[0]) : 0))), boy = (v) => Math.max(2, (v / tepe) * (taban - tavan));
+  const deger = hf.map(toplam), etiket = new Set([n - 1, deger.indexOf(Math.max(...deger))].filter((i) => deger[i] > 0));
+  const yol = (x, y, w, h, sinif) => { const r = Math.min(3.5, h, w / 2); return `<path class="${sinif}" d="M${r1(x)} ${r1(y + h)}V${r1(y + r)}Q${r1(x)} ${r1(y)} ${r1(x + r)} ${r1(y)}H${r1(x + w - r)}Q${r1(x + w)} ${r1(y)} ${r1(x + w)} ${r1(y + r)}V${r1(y + h)}Z"/>`; };
+  const izler = hf.map((h, i) => {
+    let c = '';
+    const t = deger[i], orta = i * gen + gen / 2;
+    if (t > 0) {
+      const x = orta - en / 2, H = boy(t), parca = yigin.map(([k, s]) => [sayi(h, k), s]).filter(([v]) => v > 0);
+      const renkli = H - 2 * (parca.length - 1);   // a 2-unit gap in the card's own colour between stacked parts
+      let y = taban;
+      parca.forEach(([v, s], j) => {
+        const ust = j === parca.length - 1, ph = ust ? Math.max(1, y - (taban - H)) : Math.max(1, (renkli * v) / t);
+        c += ust ? yol(x, y - ph, en, ph, s) : `<rect class="${s}" x="${r1(x)}" y="${r1(y - ph)}" width="${r1(en)}" height="${r1(ph)}"/>`;
+        y -= ph + 2;
+      });
+      if (etiket.has(i)) c += `<text x="${r1(orta)}" y="${r1(taban - H - (nokta ? 6 : 4))}">${t}</text>`;
+    }
+    if (nokta && sayi(h, nokta[0]) > 0) c += `<circle class="${nokta[1]}" cx="${r1(orta)}" cy="${r1(taban - boy(sayi(h, nokta[0])))}" r="4.5"/>`;
+    return c;
+  }).join('');
+  return `<svg class="gr-svg" viewBox="0 0 ${GR_G} ${GR_Y}" role="img" aria-label="${ad}"><rect class="gr-vurgu" x="${r1((n - 1) * gen)}" y="0" width="${r1(gen)}" height="${taban}"/>${izler}
+    <line class="gr-eksen" x1="0" x2="${GR_G}" y1="${taban + 0.5}" y2="${taban + 0.5}"/><text class="gr-alt" x="0" y="${GR_Y - 2}">${haftaGun(hf[0].start)}</text><text class="gr-alt" x="${GR_G}" y="${GR_Y - 2}" text-anchor="end">${L('bu hafta', 'this week')}</text>
+    ${hf.map((h, i) => `<rect class="gr-hit" data-i="${i}" tabindex="0" x="${r1(i * gen)}" y="0" width="${r1(gen)}" height="${GR_Y}" aria-label="${haftaGun(h.start)}"/>`).join('')}</svg>`;
+}
+// a week is picked by tap, hover or keyboard: the readout shows it and its column lights up; this week by default
+function haftaBagla(kap, hf, oku) {
+  const n = hf.length, gen = GR_G / n;
+  const sec = (i) => { const o = kap.querySelector('.gr-oku'); if (o) o.textContent = oku(hf[i], i === n - 1); kap.querySelectorAll('.gr-vurgu').forEach((v) => v.setAttribute('x', r1(i * gen))); };
+  kap.querySelectorAll('.gr-hit').forEach((el) => { const i = Number(el.dataset.i); for (const ad of ['pointerenter', 'click', 'focus']) el.addEventListener(ad, () => sec(i)); });
+  kap.querySelectorAll('.gr-svg').forEach((svg) => svg.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') sec(n - 1); }));
+  sec(n - 1);
+}
+// the same weeks as a table, newest first; a week that was not counted shows "–"
+const haftaTablosu = (hf, sutunlar) => `<details class="gr-tablo"><summary>${L('Tablo olarak gör', 'Show as a table')}</summary><table><thead><tr><th>${L('Hafta', 'Week')}</th>${sutunlar.map(([, ad]) => `<th>${ad}</th>`).join('')}</tr></thead><tbody>${
+  hf.slice().reverse().map((h) => `<tr><td>${haftaGun(h.start)}</td>${sutunlar.map(([k, , bicim]) => `<td>${h[k] === null || h[k] === undefined ? '–' : bicim ? bicim(h[k]) : h[k]}</td>`).join('')}</tr>`).join('')}</tbody></table></details>`;
+
+// ---- usage card of the hive window (tap the counters): new .nim names per week with gift names apart, and payments with the distinct wallets that paid.
+// Pigeon's /api/stats gives both (`weeks`). Without it (an older Pigeon, no answer) the names are counted here from the hive and there is no payments chart.
 async function grafikAc() {
   const k = $('grafik'); if (!k) return;
   if (!k.hidden) { k.hidden = true; return; }
@@ -1205,71 +1253,52 @@ async function grafikAc() {
   k.querySelector('.gr-kapat').onclick = () => (k.hidden = true);
   const s = await fetch('https://signal.heylogram.tv/pigeonapi/api/stats', { signal: AbortSignal.timeout(8000) }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
   const govde = k.querySelector('.gr-govde'); if (!govde || k.hidden) return;
-  const gercek = (petekler || []).filter((p) => !p.ornek && p.zaman), HAFTA = 7 * 864e5;
+  const gercek = (petekler || []).filter((p) => !p.ornek && p.zaman);
   const odemeli = Array.isArray(s?.weeks) && s.weeks.length > 0;   // payments and gifts come only from Pigeon
   let hf = odemeli ? s.weeks.map((h) => ({ ...h })) : [];
   if (!odemeli) {
-    const son = haftaBasi(Date.now()), ilk = Math.max(gercek.length ? haftaBasi(Math.min(...gercek.map((p) => p.zaman))) : son, son - 11 * HAFTA);
-    for (let b = ilk; b <= son; b += HAFTA) hf.push({ start: b, names: 0, gifts: 0 });
-    for (const p of gercek) { const i = Math.floor((p.zaman - ilk) / HAFTA); if (i >= 0 && i < hf.length) hf[i].names++; }
+    const son = haftaBasi(Date.now()), ilk = Math.max(gercek.length ? haftaBasi(Math.min(...gercek.map((p) => p.zaman))) : son, son - 11 * HAFTA_MS);
+    for (let b = ilk; b <= son; b += HAFTA_MS) hf.push({ start: b, names: 0, gifts: 0 });
+    for (const p of gercek) { const i = Math.floor((p.zaman - ilk) / HAFTA_MS); if (i >= 0 && i < hf.length) hf[i].names++; }
   }
-  while (hf.length < 4) hf.unshift({ start: hf[0].start - HAFTA, names: 0, gifts: 0, payments: 0, payers: 0, nim: 0 });
-
-  const n = hf.length, G = 300, Y = 96, taban = Y - 15, tavan = 14, gen = G / n, en = Math.min(22, gen * 0.64), r1 = (v) => Math.round(v * 10) / 10;
-  const gun = (t) => new Date(t).toLocaleDateString(dil === 'tr' ? 'tr-TR' : 'en-US', { day: 'numeric', month: 'short', timeZone: 'UTC' });
-  // a bar: rounded at the data end, square on the baseline
-  const sutun = (x, y, w, h, sinif) => { const r = Math.min(3.5, h, w / 2); return `<path class="${sinif}" d="M${r1(x)} ${r1(y + h)}V${r1(y + r)}Q${r1(x)} ${r1(y)} ${r1(x + r)} ${r1(y)}H${r1(x + w - r)}Q${r1(x + w)} ${r1(y)} ${r1(x + w)} ${r1(y + r)}V${r1(y + h)}Z"/>`; };
-  // only the latest week and the highest one carry their number; the rest is in the readout and the table
-  const etiketli = (deger) => { const enCok = Math.max(...deger); return new Set([n - 1, deger.indexOf(enCok)].filter((i) => deger[i] > 0)); };
-  const cerceve = (icerik, ad) => `<svg class="gr-svg" viewBox="0 0 ${G} ${Y}" role="img" aria-label="${ad}"><rect class="gr-vurgu" x="${r1((n - 1) * gen)}" y="0" width="${r1(gen)}" height="${taban}"/>${icerik}
-    <line class="gr-eksen" x1="0" x2="${G}" y1="${taban + 0.5}" y2="${taban + 0.5}"/><text class="gr-alt" x="0" y="${Y - 2}">${gun(hf[0].start)}</text><text class="gr-alt" x="${G}" y="${Y - 2}" text-anchor="end">${L('bu hafta', 'this week')}</text>
-    ${hf.map((h, i) => `<rect class="gr-hit" data-i="${i}" tabindex="0" x="${r1(i * gen)}" y="0" width="${r1(gen)}" height="${Y}" aria-label="${gun(h.start)}"/>`).join('')}</svg>`;
-
-  const isimTepe = Math.max(1, ...hf.map((h) => h.names)), isimEt = etiketli(hf.map((h) => h.names));
-  const isimler = hf.map((h, i) => {
-    if (!h.names) return '';
-    const x = i * gen + (gen - en) / 2, H = Math.max(2, (h.names / isimTepe) * (taban - tavan)), hediye = Math.min(h.gifts || 0, h.names), alinan = h.names - hediye;
-    let c;
-    if (hediye && alinan) { const ha = Math.max(1, ((H - 2) * alinan) / h.names), hh = Math.max(1, H - 2 - ha); c = `<rect class="gr-alinan" x="${r1(x)}" y="${r1(taban - ha)}" width="${r1(en)}" height="${r1(ha)}"/>` + sutun(x, taban - H, en, hh, 'gr-hediye'); }
-    else c = sutun(x, taban - H, en, H, hediye ? 'gr-hediye' : 'gr-alinan');
-    return c + (isimEt.has(i) ? `<text x="${r1(i * gen + gen / 2)}" y="${r1(taban - H - 4)}">${h.names}</text>` : '');
-  }).join('');
-  let odemeler = '';
-  if (odemeli) {
-    const tepe = Math.max(1, ...hf.map((h) => h.payments || 0)), et = etiketli(hf.map((h) => h.payments || 0)), boy = (v) => Math.max(2, (v / tepe) * (taban - tavan));
-    odemeler = hf.map((h, i) => {
-      if (!h.payments) return '';
-      const x = i * gen + (gen - en) / 2, H = boy(h.payments);
-      return sutun(x, taban - H, en, H, 'gr-odeme') + (h.payers ? `<circle class="gr-odeyen" cx="${r1(x + en / 2)}" cy="${r1(taban - boy(h.payers))}" r="4.5"/>` : '')
-        + (et.has(i) ? `<text x="${r1(i * gen + gen / 2)}" y="${r1(taban - H - 6)}">${h.payments}</text>` : '');
-    }).join('');
-  }
-  const lej = (kalemler) => `<div class="gr-lej">${kalemler.map(([sinif, ad]) => `<span><i class="gr-k ${sinif}"></i>${ad}</span>`).join('')}</div>`;
-  const tablo = `<details class="gr-tablo"><summary>${L('Tablo olarak gör', 'Show as a table')}</summary><table><thead><tr><th>${L('Hafta', 'Week')}</th><th>${L('İsim', 'Names')}</th>${odemeli ? `<th>${L('Hediye', 'Gifts')}</th><th>${L('Ödeme', 'Payments')}</th><th>${L('Ödeyen', 'Payers')}</th><th>NIM</th>` : ''}</tr></thead><tbody>${
-    hf.slice().reverse().map((h) => `<tr><td>${gun(h.start)}</td><td>${h.names}</td>${odemeli ? `<td>${h.gifts || 0}</td><td>${h.payments || 0}</td><td>${h.payers || 0}</td><td>${sayiYaz(h.nim || 0)}</td>` : ''}</tr>`).join('')}</tbody></table></details>`;
+  while (hf.length < 4) hf.unshift({ start: hf[0].start - HAFTA_MS, names: 0, gifts: 0, payments: 0, payers: 0, nim: 0 });
+  hf = hf.map((h) => { const hediye = Math.min(h.gifts || 0, h.names); return { ...h, alinan: h.names - hediye, hediye }; });
   govde.innerHTML = `<div class="gr-et">${L('Haftalık yeni isim', 'New names per week')}</div>
-    ${odemeli ? lej([['gr-alinan', L('satın alınan', 'bought')], ['gr-hediye', L('hediye', 'gift')]]) : ''}${cerceve(isimler, L('Haftalık yeni isim', 'New names per week'))}
+    ${odemeli ? haftaLejant([['gr-alinan', L('satın alınan', 'bought')], ['gr-hediye', L('hediye', 'gift')]]) : ''}${haftaGrafik(hf, [['alinan', 'gr-alinan'], ['hediye', 'gr-hediye']], null, L('Haftalık yeni isim', 'New names per week'))}
     ${odemeli ? `<div class="gr-et">${L('Haftalık ödeme', 'Payments per week')}</div>${hf.some((h) => h.payments > 0)
-      ? lej([['gr-odeme', L('ödeme', 'payments')], ['gr-odeyen yuvarlak', L('farklı ödeyen', 'distinct payers')]]) + cerceve(odemeler, L('Haftalık ödeme', 'Payments per week'))
+      ? haftaLejant([['gr-odeme', L('ödeme', 'payments')], ['gr-odeyen yuvarlak', L('farklı ödeyen', 'distinct payers')]]) + haftaGrafik(hf, [['payments', 'gr-odeme']], ['payers', 'gr-odeyen'], L('Haftalık ödeme', 'Payments per week'))
       : `<div class="gr-bos">${L('Bu haftalarda görülen ödeme yok.', 'No payments seen in these weeks.')}</div>`}` : ''}
     <div class="gr-oku" aria-live="polite"></div>
     <div class="gr-say">${(s ? [[gercek.length, L('isim', 'names')], [s.paidRequests || 0, L('ödenen istek', 'paid requests')], [s.payers || 0, L('farklı ödeyen', 'distinct payers')], [sayiYaz(s.paidNim || 0), 'NIM']] : [[gercek.length, L('isim', 'names')]]).map(([x, t]) => `<div><b>${x}</b><span>${t}</span></div>`).join('')}</div>
-    ${tablo}
+    ${haftaTablosu(hf, odemeli ? [['names', L('İsim', 'Names')], ['gifts', L('Hediye', 'Gifts')], ['payments', L('Ödeme', 'Payments')], ['payers', L('Ödeyen', 'Payers')], ['nim', 'NIM', sayiYaz]] : [['names', L('İsim', 'Names')]])}
     <small class="gr-not">${odemeli
       ? L('Haftalar pazartesi başlar (UTC). İsimler zincirdeki kayıt zamanına göre; hediye isim, hediye koduyla ya da kasadan ücretsiz alınmış isimdir. Ödemeler, Pigeon’daki ödeme isteklerine yapılmış ve görülmüş ödemelerdir.', 'Weeks start on Monday (UTC). Names by their registration time on chain; a gift name was registered free, with a gift code or from the registry. Payments are those made to Pigeon payment requests and seen so far.')
       : L('Haftalar pazartesi başlar (UTC). İsimler zincirdeki kayıt zamanına göre. Ödeme sayıları Pigeon’un herkese açık sayacından (toplam).', 'Weeks start on Monday (UTC). Names by their registration time on chain. Payment numbers come from Pigeon’s public counter (totals).')}</small>`;
-  // readout for one week (hover, tap or keyboard); this week by default
-  const oku = (i) => {
-    const h = hf[i]; if (!h) return;
-    const bas = i === n - 1 ? L('Bu hafta', 'This week') : L(`${gun(h.start)} haftası`, `Week of ${gun(h.start)}`);
+  haftaBagla(govde, hf, (h, buHafta) => {
     const parca = [`${h.names} ${L('isim', h.names === 1 ? 'name' : 'names')}${odemeli && h.gifts ? ` (${h.gifts} ${L('hediye', h.gifts === 1 ? 'gift' : 'gifts')})` : ''}`];
     if (odemeli) parca.push(`${h.payments || 0} ${L('ödeme', h.payments === 1 ? 'payment' : 'payments')}`, `${h.payers || 0} ${L('farklı ödeyen', h.payers === 1 ? 'distinct payer' : 'distinct payers')}`, `${sayiYaz(h.nim || 0)} NIM`);
-    govde.querySelector('.gr-oku').textContent = `${bas}: ${parca.join(' · ')}`;
-    govde.querySelectorAll('.gr-vurgu').forEach((v) => v.setAttribute('x', r1(i * gen)));
-  };
-  govde.querySelectorAll('.gr-hit').forEach((el) => { const i = Number(el.dataset.i); for (const ad of ['pointerenter', 'click', 'focus']) el.addEventListener(ad, () => oku(i)); });
-  govde.querySelectorAll('.gr-svg').forEach((svg) => svg.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') oku(n - 1); }));
-  oku(n - 1);
+    return `${haftaBasligi(h, buHafta)}: ${parca.join(' · ')}`;
+  });
+}
+
+// ---- the owner's own numbers per week, in the Bees card: visits to the site, new bees, paid sales. Only the owner sees them (/api/haftalik needs the owner's session).
+async function haftaDoldur(p) {
+  const kap = $('aHafta'); if (!kap) return;
+  const d = await api('/api/haftalik/' + p.isim).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  if (!d?.haftalar?.length || !kap.isConnected) { kap.hidden = true; return; }
+  const bas = Number(d.ziyaretBaslangic) || Date.now(), hf = d.haftalar.map((h) => ({ ...h }));
+  while (hf.length < 4) { const b = hf[0].start - HAFTA_MS; hf.unshift({ start: b, ziyaret: b + HAFTA_MS <= bas ? null : 0, ari: 0, satis: 0, nim: 0 }); }
+  const tarih = new Date(bas).toLocaleDateString(dil === 'tr' ? 'tr-TR' : 'en-US', { day: 'numeric', month: 'long' });
+  kap.hidden = false;
+  // visits (dozens or more) and new bees (a few) are different scales: three small charts side by side on a wide card, one under another on a phone
+  kap.innerHTML = `<div class="gr-izgara"><div><div class="gr-et">${L('Haftalık ziyaret', 'Visits per week')}</div>${haftaGrafik(hf, [['ziyaret', 'gr-alinan']], null, L('Haftalık ziyaret', 'Visits per week'))}</div>
+    <div><div class="gr-et">${L('Haftalık yeni arı', 'New bees per week')}</div>${haftaGrafik(hf, [['ari', 'gr-ari']], null, L('Haftalık yeni arı', 'New bees per week'))}</div>
+    <div><div class="gr-et">${L('Haftalık satış', 'Sales per week')}</div>${hf.some((h) => h.satis > 0) ? haftaGrafik(hf, [['satis', 'gr-odeme']], null, L('Haftalık satış', 'Sales per week'))
+      : `<div class="gr-bos">${L('Bu haftalarda satış yok. Ödenen ürün siparişleri ve kasa satışları burada görünür.', 'No sales in these weeks. Paid shop orders and till sales show here.')}</div>`}</div></div>
+    <div class="gr-oku" aria-live="polite"></div>
+    ${haftaTablosu(hf, [['ziyaret', L('Ziyaret', 'Visits')], ['ari', L('Yeni arı', 'New bees')], ['satis', L('Satış', 'Sales')], ['nim', 'NIM', sayiYaz]])}
+    <small class="gr-not">${L(`Haftalar pazartesi başlar (UTC). Ziyaretler ${tarih} tarihinden beri haftalık tutuluyor, öncesinde yalnız toplam vardı. Yeni arı: o hafta gelen arı (cüzdanla giren, alt isim alan ya da uygulamanın kullanıcısı). Satış: ödenmiş ürün siparişi ya da kasa satışı. Bu sayıları yalnız sen görüyorsun.`, `Weeks start on Monday (UTC). Visits are kept per week since ${tarih}; before that there was only a total. New bee: a bee that arrived that week (signed in with a wallet, took a sub-name or uses the app). Sale: a paid shop order or till sale. Only you see these numbers.`)}</small>`;
+  haftaBagla(kap, hf, (h, buHafta) => `${haftaBasligi(h, buHafta)}: ${h.ziyaret === null ? L('ziyaret o zaman sayılmıyordu', 'visits were not counted then') : `${h.ziyaret} ${L('ziyaret', h.ziyaret === 1 ? 'visit' : 'visits')}`} · ${h.ari} ${L('yeni arı', h.ari === 1 ? 'new bee' : 'new bees')} · ${h.satis} ${L('satış', h.satis === 1 ? 'sale' : 'sales')} · ${sayiYaz(h.nim)} NIM`);
 }
 
 // ---- search

@@ -44,6 +44,7 @@ Every cell shows its bees, and that is how a project is seen in the hive window.
 - Already sign your users in with Nimiq in your own app? Then they need no second signature: put the lines `Site: yourname.nim` and `Time: <milliseconds since 1970, 13 digits>` in your own sign-in text, and send what the wallet returned to Hive, from the page or from your server: `POST https://api.heylogram.com/hive/api/oyuncu/bildir/yourname` with JSON `{ "mesaj": "<the signed text>", "publicKey": "…", "signature": "…" }`. The address becomes a permanent bee. Each signature counts once and only within 10 minutes of its Time.
 - Today's bees: visitors of the site today. They reset every day (UTC).
 - Total visits: all daily visitors added up since the start.
+- Per week: in the cell's Bees tab the owner sees visits, new bees and paid sales (shop orders and till sales) for every week, so you can see how your site or app is doing. Only the owner sees them.
 
 Where the visits come from:
 
