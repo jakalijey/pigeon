@@ -86,7 +86,7 @@ export async function createRegistry({ chain, registry, prices, cacheFile, log =
   const info = () => ({ open: true, registry, prices, names: state.table.names.size });
   // The hive map shows parent names only, in order; sub-names are users of their parent (subs = unique sub-name owners)
   const subsOf = (parent) => (state.subs.get(parent) || []).map((r) => ({ name: r.name, address: r.owner, height: r.height, time: r.time }));
-  const list = () => state.top.map((name, i) => { const r = state.table.names.get(name); return { name, address: r.owner, height: r.height, time: r.time, index: i + 1, subs: [...new Set((state.subs.get(name) || []).map((x) => x.owner))].slice(0, 10000) }; });
+  const list = () => state.top.map((name, i) => { const r = state.table.names.get(name); return { name, address: r.owner, height: r.height, time: r.time, gift: !!r.gift, index: i + 1, subs: [...new Set((state.subs.get(name) || []).map((x) => x.owner))].slice(0, 10000) }; });
 
   const gift = (code) => giftStatusFrom(state.meta, code);
   const giftActive = () => giftOpenFrom(state.meta);

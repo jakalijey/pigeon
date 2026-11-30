@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { buildTable, parseNote, priceOf, isValidName, paymentsFor, parseGift, parseRedeem, giftHash, giftStatus, giftOpen, GIFT_MIN_LEN, parseSub, isValidFullName, parseSubToggle, subsOpen } from './rules.mjs';
+import { buildTable, parseNote, priceOf, isValidName, paymentsFor, parseGift, parseRedeem, giftHash, giftStatus, giftOpen, GIFT_MIN_LEN, parseSub, isValidFullName, parseSubToggle, subsOpen, weeklyUsage, weekStart } from './rules.mjs';
 
 const REG = 'NQ31 7GP4 BBVA MCYB D6DG JU0N E1YH RFQ2 G5DB';
 const PRICES = [[1, 100000e5], [2, 1000e5], [3, 500e5], [4, 200e5], [5, 50e5]];
@@ -294,6 +294,37 @@ t('display name: a sub-name can be chosen, also one given by someone else, but o
   assert.equal(buildTable([top, give, pick({ sender: G })], opts).primary.get(G2), 'lale.sunset');
   assert.equal(buildTable([top, give, pick({})], opts).primary.get(P), 'sunset', 'the parent owner cannot choose a name that belongs to another');
   assert.equal(buildTable([top, give, pick({})], opts).names.size, 2);
+});
+
+// ---- usage per week (the chart in the hive window)
+const MON = Date.UTC(2026, 10, 30);   // Monday 30 November 2026, 00:00 UTC
+const ONE_DAY = 864e5;
+t('weeks start on Monday 00:00 UTC', () => {
+  assert.equal(weekStart(MON), MON);
+  assert.equal(weekStart(MON - 1), MON - 7 * ONE_DAY);                              // Sunday 23:59:59.999 is the week before
+  assert.equal(weekStart(MON + 7 * ONE_DAY - 1), MON);                              // the last millisecond of Sunday 6 December
+  assert.equal(weekStart(Date.UTC(2026, 0, 1, 12)), Date.UTC(2025, 11, 29));    // across the new year
+});
+t('usage per week: gift names apart, payments and distinct payers', () => {
+  const now = MON + 2 * ONE_DAY + 3600e3;
+  const names = [{ time: MON - 14 * ONE_DAY + 5, gift: false }, { time: MON - 14 * ONE_DAY + 9, gift: true }, { time: MON + ONE_DAY, gift: false }];
+  const payments = [
+    { time: MON - 7 * ONE_DAY + 1, from: 'NQ11 AAAA', value: 1e5 }, { time: MON - 7 * ONE_DAY + 2, from: 'nq11aaaa', value: 50000 },   // one wallet, two payments
+    { time: MON - 6 * ONE_DAY, from: 'NQ22 BBBB', value: 2e5 },
+    { time: MON + 10, from: 'NQ11 AAAA', value: 1e5 },                                                                            // the same wallet again this week
+  ];
+  const w = weeklyUsage({ names, payments, now });
+  assert.deepEqual(w.map((x) => x.start), [MON - 14 * ONE_DAY, MON - 7 * ONE_DAY, MON]);
+  assert.deepEqual(w.map((x) => [x.names, x.gifts, x.payments, x.payers, x.nim]), [[2, 1, 0, 0, 0], [0, 0, 3, 2, 3.5], [1, 0, 1, 1, 1]]);
+});
+t('usage per week: at most max weeks, the newest kept; future and missing times are left out', () => {
+  const now = MON + ONE_DAY;
+  const w = weeklyUsage({ names: [{ time: MON - 30 * 7 * ONE_DAY }, { time: MON - 3 * 7 * ONE_DAY }, { time: now + ONE_DAY }, { time: 0 }, {}], now, max: 4 });
+  assert.deepEqual(w.map((x) => x.start), [MON - 21 * ONE_DAY, MON - 14 * ONE_DAY, MON - 7 * ONE_DAY, MON]);
+  assert.deepEqual(w.map((x) => x.names), [1, 0, 0, 0]);
+});
+t('usage per week: nothing yet is this week, empty', () => {
+  assert.deepEqual(weeklyUsage({ now: MON + 5 }), [{ start: MON, names: 0, gifts: 0, payments: 0, payers: 0, nim: 0 }]);
 });
 
 console.log(`${n} tests passed`);

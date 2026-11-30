@@ -4,6 +4,15 @@ What changed in Pigeon, newest first. The app at <https://pigeon.heylogram.com> 
 
 Versions: the app and its server are numbered here (0.x while the name rules can still grow). The SDK has its own number on npm as [`pigeon-nim`](https://www.npmjs.com/package/pigeon-nim); a release that changes it says so.
 
+## 0.12.0 (30 November 2026): Payments per week
+
+- **Payments per week.** Tapping the counters in the hive window opens two charts on the same weeks: new names, with gift names (a gift code or a gift from the registry) apart from bought ones, and payments, with the distinct wallets that paid. Tap or hover a week to read its numbers; "Show as a table" lists every week. This was the last November item of the roadmap, due on 28 November.
+- **Server.** `GET /api/stats` adds `weeks`: new names, gift names, payments, distinct payers and NIM per week (weeks start on Monday 00:00 UTC, the last 12). `GET /api/names` marks a name registered free with `gift: true`. Everything else answers as before; the Pigeon server was redeployed with only this change.
+- **Night mode.** The usage card stayed white with light text at night; it now uses the night colours.
+- **Linking a site.** Before signing, Hive says when an address can never be linked: it must be a public https address, so a site running on your own computer (localhost) is refused. A cell whose bee counter runs without a linked site says so.
+
+<p><img src="docs/usage-chart-day.png" width="250" alt="Usage chart by day: new names per week with gift names apart, payments per week with distinct payers"> <img src="docs/usage-chart-night.png" width="250" alt="The same chart at night"> <img src="docs/usage-chart-phone.png" width="250" alt="The same chart on a phone"></p>
+
 ## 0.11.0 (19 November 2026): Profiles, menus, receipts in Hive, usage chart
 
 - **Profiles.** A name's owner can sign a display name next to the short intro in Hive (My page). Hive shows it above the name; Pigeon shows the display name and the intro under the name of the person you pay or who sent you a letter. It never replaces the `.nim` name: a display name can say anything, the ring cannot.

@@ -187,3 +187,24 @@ export function paymentsFor(request, txs) {
   }
   return out;
 }
+
+// Usage per week for the public chart. Weeks start on Monday 00:00 UTC, oldest first; the last one is this week, at most `max` of them.
+// names: [{ time, gift }] (parent names; gift = registered free, by a gift code or by the registry). payments: [{ time, from, value }].
+// Each week: new names and how many of them were gifts, payments, the distinct wallets that paid, and the NIM paid.
+export const WEEK_MS = 7 * 864e5;
+export const weekStart = (ms) => { const d = new Date(ms); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - ((d.getUTCDay() + 6) % 7)); };
+export function weeklyUsage({ names = [], payments = [], now = Date.now(), max = 12 } = {}) {
+  const last = weekStart(now);
+  const times = [...names, ...payments].map((x) => Number(x?.time) || 0).filter((t) => t > 0 && t <= now);
+  const first = Math.max(times.length ? weekStart(Math.min(...times)) : last, last - (max - 1) * WEEK_MS);
+  const weeks = [];
+  for (let s = first; s <= last; s += WEEK_MS) weeks.push({ start: s, names: 0, gifts: 0, payments: 0, payers: new Set(), luna: 0 });
+  const at = (time) => { const t = Number(time) || 0; return t >= first && t <= now ? weeks[Math.floor((t - first) / WEEK_MS)] : null; };
+  for (const n of names) { const w = at(n?.time); if (w) { w.names++; if (n.gift) w.gifts++; } }
+  for (const p of payments) {
+    const w = at(p?.time); if (!w) continue;
+    w.payments++; w.luna += Number(p.value) || 0;
+    if (p.from) w.payers.add(compact(p.from));
+  }
+  return weeks.map((w) => ({ start: w.start, names: w.names, gifts: w.gifts, payments: w.payments, payers: w.payers.size, nim: w.luna / 1e5 }));
+}

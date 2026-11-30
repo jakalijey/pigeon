@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createChain } from './chain.mjs';
 import { createRegistry } from './registry.mjs';
-import { paymentsFor, isValidName, isAddress } from './rules.mjs';
+import { paymentsFor, isValidName, isAddress, weeklyUsage } from './rules.mjs';
 import { findVaults } from './vaults.mjs';
 
 const ROOT = new URL('.', import.meta.url);
@@ -178,17 +178,20 @@ http.createServer(async (req, res) => {
         return send(res, 200, rows);
       }
 
-      // public usage numbers: names, requests and splits, and the distinct wallets that paid them (payments seen so far)
+      // public usage numbers: names, requests and splits, and the distinct wallets that paid them (payments seen so far);
+      // weeks = the same per week (Monday 00:00 UTC), with gift names counted apart
       if (p === '/api/stats') {
         const reqs = Object.values(store.requests);
         const payers = new Set(reqs.flatMap((r) => r.payments.map((x) => compact(x.from))));
         const paidOf = (r) => r.payments.reduce((a, x) => a + x.value, 0);
         const names = registry.list();
+        const payments = reqs.flatMap((r) => r.payments.map((x) => ({ time: x.time || r.created, from: x.from, value: x.value })));
         return send(res, 200, {
           names: names.length, owners: new Set(names.map((r) => compact(r.address))).size,
           requests: reqs.length, paidRequests: reqs.filter((r) => paidOf(r) >= r.value).length,
           splits: Object.keys(store.splits).length, payers: payers.size,
           paidNim: reqs.reduce((a, r) => a + paidOf(r), 0) / 1e5,
+          weeks: weeklyUsage({ names, payments }),
         });
       }
 

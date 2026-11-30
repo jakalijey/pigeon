@@ -179,6 +179,9 @@ const gunOnce = (t) => { if (!t) return ''; const g = Math.floor((Date.now() - t
 const petekLink = (isim) => 'https://hive.heylogram.com/#n=' + isim;
 const siteAdres = (u) => { try { return new URL(u, (API || location.origin) + '/').href; } catch { return u || ''; } };   // sample sites come with relative addresses
 const siteGoster = (u) => siteAdres(u).replace(/^https?:\/\//, '').replace(/\/$/, '');
+// Same rule as the server's disAdresGuvenli (without the DNS step): https, port 443, a real domain, not localhost / .local / an IP address
+const herkeseAcikHttps = (url) => { let u; try { u = new URL(url); } catch { return false; } const h = u.hostname.toLowerCase();
+  return u.protocol === 'https:' && (!u.port || u.port === '443') && /\.[a-z]{2,}$/.test(h) && !/^(localhost|.*\.localhost|.*\.local|.*\.internal)$/.test(h); };
 const IK = {
   geri: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M10 3 5 8l5 5"/></svg>',
   anahtar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="8" cy="12" r="4"/><path d="M12 12h9M18 12v3M21 12v2"/></svg>',
@@ -375,9 +378,9 @@ function icYuz(d) {
   const kSite = (s) => `<div class="a-kart ${s} site-k a-gel" data-secim="${site?.dis ? 'sunucu' : 'yukle'}"><h3>${L('Site', 'Site')}</h3>
     ${site ? `<div class="a-site-durum"><i></i><span>${esc(siteGoster(site.adres))}</span><small>${L('yayında', 'live')}${site.yayin ? ' · ' + gunOnce(site.yayin) : ''}</small><a href="${esc(siteAdres(site.adres))}" target="_blank" rel="noopener" data-hl-misafir="1">${L('Aç', 'Open')}</a></div>
       <button type="button" class="a-site-kaldir" data-is="siteKaldir">${L('Siteyi kaldır', 'Remove site')}</button>` : `<div class="a-site-durum bos"><i></i><span>${L('Henüz site yok', 'No site yet')}</span><small>${L('yayınlayınca petek bal ile dolar', 'publish and the cell fills with honey')}</small></div>
-      ${p.kullanici || p.ziyaret?.toplam ? `<div class="a-kalan"><span>${L('Kalan sayaçlar', 'Counters left')}: ${sayiYaz(p.kullanici || 0)} ${L('arı', 'bees')} · ${sayiYaz(p.ziyaret?.toplam || 0)} ${L('ziyaret', 'visits')}</span><button type="button" class="a-site-kaldir" data-is="sayacSifirla">${L('Sayaçları sıfırla', 'Reset the counters')}</button></div>` : ''}`}
+      ${p.kullanici || p.ziyaret?.toplam ? `<div class="a-kalan"><span>${p.ziyaret?.toplam ? L('Arın çalışıyor ama siten bağlı değil', 'Your bee counter works but your site is not linked') : L('Kalan sayaçlar', 'Counters left')}: ${sayiYaz(p.kullanici || 0)} ${L('arı', 'bees')} · ${sayiYaz(p.ziyaret?.toplam || 0)} ${L('ziyaret', 'visits')}${p.ziyaret?.toplam ? L('. Siteni herkese açık bir https adrese koy, aşağıda "Kendi sunucum" ile bağla.', '. Put your site on a public https address and link it below with "My own server".') : ''}</span><button type="button" class="a-site-kaldir" data-is="sayacSifirla">${L('Sayaçları sıfırla', 'Reset the counters')}</button></div>` : ''}`}
     <div class="a-yol"><div class="secenek ${site?.dis ? '' : 'sec'}" data-yol="yukle"><b>${L('Dosya yükle', 'Upload files')}</b><small>${L('Derlenmiş siteni .zip olarak bırak; birkaç saniyede yayında.', 'Drop your built site as a .zip; live in seconds.')}</small></div>
-      <div class="secenek ${site?.dis ? 'sec' : ''}" data-yol="sunucu"><b>${L('Kendi sunucum', 'My own server')}</b><small>${L('Tek satırı sayfana yapıştır, bağla. Her ziyaretçi kovanda arı olur.', 'Paste one line into your page and link it. Every visitor becomes a bee.')}</small></div></div>
+      <div class="secenek ${site?.dis ? 'sec' : ''}" data-yol="sunucu"><b>${L('Kendi sunucum', 'My own server')}</b><small>${L('Tek satırı sayfana yapıştır, bağla. Ziyaretçilerin bugünkü arı olur.', 'Paste one line into your page and link it. Your visitors show as today\'s bees.')}</small></div></div>
     <div class="yol-yukle">${canli ? `<label class="giris-kutu dosyaSec a-birak"><input id="zip" type="file" accept=".zip,application/zip" hidden /><b>${L('Dosya seç', 'Choose file')}</b><span id="zipAd">${L('Seçilmedi (.zip)', 'None chosen (.zip)')}</span></label>
       <div class="dug" data-is="zip">${L('Derlenmiş siteyi yükle (.zip)', 'Upload built site (.zip)')}</div><div class="zipIlerleme" id="zipIlerleme" hidden><i></i><span></span></div>` : `<input id="repo" placeholder="https://github.com/user/repo" value="${esc(site?.repo || '')}" class="giris-kutu" />
       <input id="api" placeholder="${L('dış API (isteğe bağlı)', 'external API (optional)')}" class="giris-kutu" /><div class="dug" data-is="deploy">${L('GitHub\'dan yayınla', 'Publish from GitHub')}</div><div class="depo" id="dgun"></div>`}
@@ -386,7 +389,7 @@ function icYuz(d) {
         : `<div class="iki tek"><button data-is="linkKopya">${L('Bağlantıyı kopyala', 'Copy the link')}</button></div>`}</div></div>
     <div class="yol-sunucu"><input id="disUrl" placeholder="https://my-site.com" value="${esc(site?.dis || sonKanit[p.isim] || '')}" class="giris-kutu" />
       <div class="iki"><div class="dug ikinci" data-is="kanit">${L('1 · İmzala, satırı al', '1 · Sign, get the line')}</div><div class="dug" data-is="bagla">${L('2 · Siteyi bağla', '2 · Link the site')}</div></div><div id="kanit"></div>
-      <div class="not">${L('Satırı sitenin index.html dosyasında &lt;/body&gt; satırının hemen üstüne koy, siteyi yayınla, ilk ziyarette petek kendiliğinden bağlanır (beklemek istemezsen 2 · Siteyi bağla). Satırdaki imza sitenin senin olduğunu gösterir, her ziyaretçiyi de kovanda arı yapar.', 'Put the line right above &lt;/body&gt; in your site\'s index.html and publish: the cell links itself at the first visit (or press 2 · Link). The signature in the line proves the site is yours and turns every visitor into a bee.')}</div></div>
+      <div class="not">${L('Satırı sitenin index.html dosyasında &lt;/body&gt; satırının hemen üstüne koy, siteyi yayınla, ilk ziyarette petek kendiliğinden bağlanır (beklemek istemezsen 2 · Siteyi bağla). Satırdaki imza sitenin senin olduğunu gösterir ve ziyaretçileri sayar; cüzdanla giriş yapanlar kalıcı arı olur. Adres herkese açık https olmalı, kendi bilgisayarındaki adres (localhost) bağlanmaz.', 'Put the line right above &lt;/body&gt; in your site\'s index.html and publish: the cell links itself at the first visit (or press 2 · Link). The signature in the line proves the site is yours and counts your visitors; people who sign in with a wallet become permanent bees. The address must be public https; an address on your own computer (localhost) can\'t be linked.')}</div></div>
 </div>`;
   const kAlan = (s) => `<div class="a-kart ${s} a-gel alanKart"><h3>${L('Kendi alan adın', 'Your own domain')}<span class="sag">${L('siteni senin adresinde aç', 'your site on your address')}</span></h3>
 
@@ -1137,6 +1140,11 @@ async function islem(ne, el) {
   }
   if (ne === 'kanit') {
     const url = $('disUrl').value.trim().replace(/\/+$/, ''); if (!/^https?:\/\//.test(url)) return bildir(L('Önce sitenin adresini yaz', 'Enter your site address first'));
+    // Only a public https address can ever be linked (server: otoBagla / bagla): say so before signing, a counter on localhost never links
+    if (!herkeseAcikHttps(url)) {
+      $('kanit').innerHTML = `<div class="not">${L('<b>Bu adres bağlanamaz.</b> Siten herkese açık bir https adreste olmalı (ör. https://siten.com). Kendi bilgisayarındaki adres (localhost) olmaz: önce siteni yayınla, sonra o adresi yaz.', '<b>This address can\'t be linked.</b> Your site must be on a public https address (e.g. https://yoursite.com). An address on your own computer (localhost) won\'t work: publish your site first, then enter that address.')}</div>`;
+      return bildir(L('Adres herkese açık https olmalı', 'Use a public https address'));
+    }
     try {
       const mesaj = `Hive sitesi: ${p.isim}.nim = ${url}`, s = await imzala(mesaj, p.ornek); sonKanit[p.isim] = url;
       // One line = bee counter + signature (same format as kanitSatiri on the server). The line goes to the clipboard; if the clipboard is blocked (frame) it stays selected in the box.
@@ -1186,27 +1194,82 @@ async function islem(ne, el) {
   await yukle();
 }
 
-// ---- usage chart: new .nim names per week (registration time, real names only) and Pigeon's public payment totals
+// ---- usage chart, per week (weeks start on Monday 00:00 UTC): new .nim names with gift names apart, and payments with the distinct wallets that paid.
+// Pigeon's /api/stats gives both (`weeks`). Without it (an older Pigeon, no answer) the names are counted here from the hive and there is no payments chart.
+const haftaBasi = (ms) => { const d = new Date(ms); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - ((d.getUTCDay() + 6) % 7)); };
 async function grafikAc() {
   const k = $('grafik'); if (!k) return;
   if (!k.hidden) { k.hidden = true; return; }
   k.hidden = false;
-  const gercek = (petekler || []).filter((p) => !p.ornek && p.zaman), HAFTA = 7 * 864e5, simdi = Date.now();
-  const ilk = gercek.length ? Math.min(...gercek.map((p) => p.zaman)) : simdi, say = Math.min(12, Math.max(4, Math.ceil((simdi - ilk) / HAFTA)));
-  const kova = Array.from({ length: say }, (_, i) => ({ bas: simdi - (say - i) * HAFTA, n: 0 }));
-  for (const p of gercek) { const i = say - 1 - Math.floor((simdi - p.zaman) / HAFTA); if (i >= 0) kova[i].n++; }
-  const enCok = Math.max(1, ...kova.map((x) => x.n)), G = 300, Y = 110, gen = G / say;
-  const gun = (t) => new Date(t).toLocaleDateString(dil === 'tr' ? 'tr-TR' : 'en-US', { day: 'numeric', month: 'short' });
-  const cubuk = kova.map((x, i) => { const h = Math.round((x.n / enCok) * (Y - 24)); return `<g><rect x="${i * gen + 3}" y="${Y - 14 - h}" width="${gen - 6}" height="${Math.max(h, 1)}" rx="3"><title>${gun(x.bas)}: ${x.n}</title></rect>${x.n ? `<text x="${i * gen + gen / 2}" y="${Y - 18 - h}">${x.n}</text>` : ''}</g>`; }).join('');
-  k.innerHTML = `<div class="gr-bas"><b>${L('Kullanım', 'Usage')}</b><button type="button" class="gr-kapat" aria-label="${L('Kapat', 'Close')}">×</button></div>
-    <div class="gr-et">${L('Haftalık yeni isim', 'New names per week')}</div>
-    <svg class="gr-svg" viewBox="0 0 ${G} ${Y}" role="img" aria-label="${L('Haftalık yeni isim', 'New names per week')}">${cubuk}<text class="gr-alt" x="0" y="${Y - 2}">${gun(kova[0].bas)}</text><text class="gr-alt" x="${G}" y="${Y - 2}" text-anchor="end">${L('bu hafta', 'this week')}</text></svg>
-    <div class="gr-say" id="grSay">…</div>
-    <small class="gr-not">${L('İsimler zincirdeki kayıt zamanına göre. Ödeme sayıları Pigeon’un herkese açık sayacından (toplam).', 'Names by their registration time on chain. Payment numbers come from Pigeon’s public counter (totals).')}</small>`;
+  k.innerHTML = `<div class="gr-bas"><b>${L('Kullanım', 'Usage')}</b><button type="button" class="gr-kapat" aria-label="${L('Kapat', 'Close')}">×</button></div><div class="gr-govde"><div class="gr-not">…</div></div>`;
   k.querySelector('.gr-kapat').onclick = () => (k.hidden = true);
-  const s = await fetch('https://signal.heylogram.tv/pigeonapi/api/stats').then((r) => r.json()).catch(() => null);
-  const el = $('grSay'); if (!el) return;
-  el.innerHTML = s ? [[gercek.length, L('isim', 'names')], [s.paidRequests || 0, L('ödenen istek', 'paid requests')], [s.payers || 0, L('farklı ödeyen', 'distinct payers')], [sayiYaz(s.paidNim || 0), 'NIM']].map(([n, t]) => `<div><b>${n}</b><span>${t}</span></div>`).join('') : `<div><b>${gercek.length}</b><span>${L('isim', 'names')}</span></div>`;
+  const s = await fetch('https://signal.heylogram.tv/pigeonapi/api/stats', { signal: AbortSignal.timeout(8000) }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  const govde = k.querySelector('.gr-govde'); if (!govde || k.hidden) return;
+  const gercek = (petekler || []).filter((p) => !p.ornek && p.zaman), HAFTA = 7 * 864e5;
+  const odemeli = Array.isArray(s?.weeks) && s.weeks.length > 0;   // payments and gifts come only from Pigeon
+  let hf = odemeli ? s.weeks.map((h) => ({ ...h })) : [];
+  if (!odemeli) {
+    const son = haftaBasi(Date.now()), ilk = Math.max(gercek.length ? haftaBasi(Math.min(...gercek.map((p) => p.zaman))) : son, son - 11 * HAFTA);
+    for (let b = ilk; b <= son; b += HAFTA) hf.push({ start: b, names: 0, gifts: 0 });
+    for (const p of gercek) { const i = Math.floor((p.zaman - ilk) / HAFTA); if (i >= 0 && i < hf.length) hf[i].names++; }
+  }
+  while (hf.length < 4) hf.unshift({ start: hf[0].start - HAFTA, names: 0, gifts: 0, payments: 0, payers: 0, nim: 0 });
+
+  const n = hf.length, G = 300, Y = 96, taban = Y - 15, tavan = 14, gen = G / n, en = Math.min(22, gen * 0.64), r1 = (v) => Math.round(v * 10) / 10;
+  const gun = (t) => new Date(t).toLocaleDateString(dil === 'tr' ? 'tr-TR' : 'en-US', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+  // a bar: rounded at the data end, square on the baseline
+  const sutun = (x, y, w, h, sinif) => { const r = Math.min(3.5, h, w / 2); return `<path class="${sinif}" d="M${r1(x)} ${r1(y + h)}V${r1(y + r)}Q${r1(x)} ${r1(y)} ${r1(x + r)} ${r1(y)}H${r1(x + w - r)}Q${r1(x + w)} ${r1(y)} ${r1(x + w)} ${r1(y + r)}V${r1(y + h)}Z"/>`; };
+  // only the latest week and the highest one carry their number; the rest is in the readout and the table
+  const etiketli = (deger) => { const enCok = Math.max(...deger); return new Set([n - 1, deger.indexOf(enCok)].filter((i) => deger[i] > 0)); };
+  const cerceve = (icerik, ad) => `<svg class="gr-svg" viewBox="0 0 ${G} ${Y}" role="img" aria-label="${ad}"><rect class="gr-vurgu" x="${r1((n - 1) * gen)}" y="0" width="${r1(gen)}" height="${taban}"/>${icerik}
+    <line class="gr-eksen" x1="0" x2="${G}" y1="${taban + 0.5}" y2="${taban + 0.5}"/><text class="gr-alt" x="0" y="${Y - 2}">${gun(hf[0].start)}</text><text class="gr-alt" x="${G}" y="${Y - 2}" text-anchor="end">${L('bu hafta', 'this week')}</text>
+    ${hf.map((h, i) => `<rect class="gr-hit" data-i="${i}" tabindex="0" x="${r1(i * gen)}" y="0" width="${r1(gen)}" height="${Y}" aria-label="${gun(h.start)}"/>`).join('')}</svg>`;
+
+  const isimTepe = Math.max(1, ...hf.map((h) => h.names)), isimEt = etiketli(hf.map((h) => h.names));
+  const isimler = hf.map((h, i) => {
+    if (!h.names) return '';
+    const x = i * gen + (gen - en) / 2, H = Math.max(2, (h.names / isimTepe) * (taban - tavan)), hediye = Math.min(h.gifts || 0, h.names), alinan = h.names - hediye;
+    let c;
+    if (hediye && alinan) { const ha = Math.max(1, ((H - 2) * alinan) / h.names), hh = Math.max(1, H - 2 - ha); c = `<rect class="gr-alinan" x="${r1(x)}" y="${r1(taban - ha)}" width="${r1(en)}" height="${r1(ha)}"/>` + sutun(x, taban - H, en, hh, 'gr-hediye'); }
+    else c = sutun(x, taban - H, en, H, hediye ? 'gr-hediye' : 'gr-alinan');
+    return c + (isimEt.has(i) ? `<text x="${r1(i * gen + gen / 2)}" y="${r1(taban - H - 4)}">${h.names}</text>` : '');
+  }).join('');
+  let odemeler = '';
+  if (odemeli) {
+    const tepe = Math.max(1, ...hf.map((h) => h.payments || 0)), et = etiketli(hf.map((h) => h.payments || 0)), boy = (v) => Math.max(2, (v / tepe) * (taban - tavan));
+    odemeler = hf.map((h, i) => {
+      if (!h.payments) return '';
+      const x = i * gen + (gen - en) / 2, H = boy(h.payments);
+      return sutun(x, taban - H, en, H, 'gr-odeme') + (h.payers ? `<circle class="gr-odeyen" cx="${r1(x + en / 2)}" cy="${r1(taban - boy(h.payers))}" r="4.5"/>` : '')
+        + (et.has(i) ? `<text x="${r1(i * gen + gen / 2)}" y="${r1(taban - H - 6)}">${h.payments}</text>` : '');
+    }).join('');
+  }
+  const lej = (kalemler) => `<div class="gr-lej">${kalemler.map(([sinif, ad]) => `<span><i class="gr-k ${sinif}"></i>${ad}</span>`).join('')}</div>`;
+  const tablo = `<details class="gr-tablo"><summary>${L('Tablo olarak gör', 'Show as a table')}</summary><table><thead><tr><th>${L('Hafta', 'Week')}</th><th>${L('İsim', 'Names')}</th>${odemeli ? `<th>${L('Hediye', 'Gifts')}</th><th>${L('Ödeme', 'Payments')}</th><th>${L('Ödeyen', 'Payers')}</th><th>NIM</th>` : ''}</tr></thead><tbody>${
+    hf.slice().reverse().map((h) => `<tr><td>${gun(h.start)}</td><td>${h.names}</td>${odemeli ? `<td>${h.gifts || 0}</td><td>${h.payments || 0}</td><td>${h.payers || 0}</td><td>${sayiYaz(h.nim || 0)}</td>` : ''}</tr>`).join('')}</tbody></table></details>`;
+  govde.innerHTML = `<div class="gr-et">${L('Haftalık yeni isim', 'New names per week')}</div>
+    ${odemeli ? lej([['gr-alinan', L('satın alınan', 'bought')], ['gr-hediye', L('hediye', 'gift')]]) : ''}${cerceve(isimler, L('Haftalık yeni isim', 'New names per week'))}
+    ${odemeli ? `<div class="gr-et">${L('Haftalık ödeme', 'Payments per week')}</div>${hf.some((h) => h.payments > 0)
+      ? lej([['gr-odeme', L('ödeme', 'payments')], ['gr-odeyen yuvarlak', L('farklı ödeyen', 'distinct payers')]]) + cerceve(odemeler, L('Haftalık ödeme', 'Payments per week'))
+      : `<div class="gr-bos">${L('Bu haftalarda görülen ödeme yok.', 'No payments seen in these weeks.')}</div>`}` : ''}
+    <div class="gr-oku" aria-live="polite"></div>
+    <div class="gr-say">${(s ? [[gercek.length, L('isim', 'names')], [s.paidRequests || 0, L('ödenen istek', 'paid requests')], [s.payers || 0, L('farklı ödeyen', 'distinct payers')], [sayiYaz(s.paidNim || 0), 'NIM']] : [[gercek.length, L('isim', 'names')]]).map(([x, t]) => `<div><b>${x}</b><span>${t}</span></div>`).join('')}</div>
+    ${tablo}
+    <small class="gr-not">${odemeli
+      ? L('Haftalar pazartesi başlar (UTC). İsimler zincirdeki kayıt zamanına göre; hediye isim, hediye koduyla ya da kasadan ücretsiz alınmış isimdir. Ödemeler, Pigeon’daki ödeme isteklerine yapılmış ve görülmüş ödemelerdir.', 'Weeks start on Monday (UTC). Names by their registration time on chain; a gift name was registered free, with a gift code or from the registry. Payments are those made to Pigeon payment requests and seen so far.')
+      : L('Haftalar pazartesi başlar (UTC). İsimler zincirdeki kayıt zamanına göre. Ödeme sayıları Pigeon’un herkese açık sayacından (toplam).', 'Weeks start on Monday (UTC). Names by their registration time on chain. Payment numbers come from Pigeon’s public counter (totals).')}</small>`;
+  // readout for one week (hover, tap or keyboard); this week by default
+  const oku = (i) => {
+    const h = hf[i]; if (!h) return;
+    const bas = i === n - 1 ? L('Bu hafta', 'This week') : L(`${gun(h.start)} haftası`, `Week of ${gun(h.start)}`);
+    const parca = [`${h.names} ${L('isim', h.names === 1 ? 'name' : 'names')}${odemeli && h.gifts ? ` (${h.gifts} ${L('hediye', h.gifts === 1 ? 'gift' : 'gifts')})` : ''}`];
+    if (odemeli) parca.push(`${h.payments || 0} ${L('ödeme', h.payments === 1 ? 'payment' : 'payments')}`, `${h.payers || 0} ${L('farklı ödeyen', h.payers === 1 ? 'distinct payer' : 'distinct payers')}`, `${sayiYaz(h.nim || 0)} NIM`);
+    govde.querySelector('.gr-oku').textContent = `${bas}: ${parca.join(' · ')}`;
+    govde.querySelectorAll('.gr-vurgu').forEach((v) => v.setAttribute('x', r1(i * gen)));
+  };
+  govde.querySelectorAll('.gr-hit').forEach((el) => { const i = Number(el.dataset.i); for (const ad of ['pointerenter', 'click', 'focus']) el.addEventListener(ad, () => oku(i)); });
+  govde.querySelectorAll('.gr-svg').forEach((svg) => svg.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') oku(n - 1); }));
+  oku(n - 1);
 }
 
 // ---- search

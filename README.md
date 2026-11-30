@@ -14,7 +14,7 @@ Nimiq has no names of its own: an address is 36 characters. Pigeon adds the miss
 
 ![Every home. One window. Hive's honeycomb shows every Nimiq project with its live site and its users.](docs/hive-every-home-one-window.png)
 
-Live numbers: <https://api.heylogram.com/pigeon/api/stats> (names, requests, paid requests, distinct payers).
+Live numbers: <https://api.heylogram.com/pigeon/api/stats> (names, requests, paid requests, distinct payers, and the same per week).
 
 Videos: [first release](https://youtu.be/gAgeB7Ck_w8) · [every name gets a home](https://youtu.be/vo6qgR4q9zA) · [one name, many doors: full walkthrough](https://youtu.be/8kqYokFOsWs). What changed and when: [CHANGELOG.md](CHANGELOG.md). Why it exists, as a short story: [The pigeon and the tea stall](docs/STORY.md).
 
@@ -119,8 +119,8 @@ Then open `http://127.0.0.1:5290` in a browser to look around. Sending needs Nim
 | Method | Path | Returns |
 |---|---|---|
 | GET | `/api/registry` | registry address, prices, number of names, chain head |
-| GET | `/api/stats` | public usage: names, owners, requests, paid requests, splits, distinct payers, NIM paid |
-| GET | `/api/names` | all registered names, with their sub-name owners |
+| GET | `/api/stats` | public usage: names, owners, requests, paid requests, splits, distinct payers, NIM paid; `weeks`: new names (gift names apart), payments, distinct payers and NIM per week (weeks start on Monday 00:00 UTC, the last 12) |
+| GET | `/api/names` | all registered names, with their sub-name owners and `gift: true` for a name registered free (a gift code or a gift from the registry) |
 | GET | `/api/name/:name` | owner address, or `free` with price, `reserved`, `invalid` |
 | GET | `/api/address/:address` | the name an address shows (`name`) and every name it owns (`names`) |
 | GET | `/api/balance/:address` | balance in luna |
@@ -163,7 +163,7 @@ Pigeon keeps growing after the competition. Shipped items are struck through wit
 - ~~A menu template for cafes and stalls in Hive.~~ Done in 0.11.0 (19 November 2026): products with prices in NIM, a café / stall template, and a menu board for visitors.
 - ~~Receipts: a page for every paid request, order or till sale, linked to its transaction on chain.~~ Done in 0.10.0 and 0.11.0 (19 November 2026): paid requests in Pigeon, shop orders and QR till sales in Hive.
 - ~~A usage chart in the hive window: names per week.~~ Done in 0.11.0 (19 November 2026): tap the counters.
-- Payments and distinct payers per week in the same chart, gift names shown apart. Target: 28 November 2026 (needs a server release).
+- ~~Payments and distinct payers per week in the same chart, gift names shown apart.~~ Done in 0.12.0 (30 November 2026), two days after its target: tap the counters in the hive window. Screenshots: [day](docs/usage-chart-day.png), [night](docs/usage-chart-night.png), [phone](docs/usage-chart-phone.png).
 
 **December 2026: Names that move**
 - Transfer a name to another address. Target: 10 December 2026.
