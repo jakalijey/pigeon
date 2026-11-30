@@ -7,9 +7,9 @@
 import { createServer } from 'node:http';
 import { readFileSync, writeFileSync, renameSync, existsSync, statSync, mkdirSync, rmSync, cpSync, readdirSync } from 'node:fs';
 import { spawn } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, createHash } from 'node:crypto';
 import { zipAc } from './zip.mjs';
-import { demoCuzdan, girisMesaji, girisYap, oturum, imzaDogrula, kompakt, ayarMesaji, oyuncuMesaji, oyuncuGiris, uygulamaGirisi, oyuncu, satirKaniti } from './kimlik.mjs';
+import { demoCuzdan, girisMesaji, girisYap, oturum, imzaDogrula, kompakt, ayarMesaji, oyuncuMesaji, oyuncuGiris, uygulamaGirisi, oyuncu as oyuncuOturumu, satirKaniti } from './kimlik.mjs';
 import { veritabani } from './db.mjs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, normalize, extname, sep } from 'node:path';
@@ -28,7 +28,7 @@ const IDENTICONS = process.env.IDENTICONS || 'C:/nim-isim/server/node_modules/@n
 // Quota (per name). Requests over it are rejected; an owner cannot fill the server without a paid tier.
 export const KOTA = { depoBayt: 1024 * 1024, gunlukIslem: 50000, anahtarBoyu: 64 };
 
-// --- local data: { siteler: {name: {baslik, yayin}}, ziyaret: {name: {gun, bugun, toplam}}, ziyaretGun: {name: {YYYY-MM-DD: visits}} (the last 120 days), depo: {name: {key: value}}, islem: {name: {gun, sayi}} }
+// --- local data: { siteler: {name: {baslik, yayin}}, ziyaret: {name: {gun, bugun, toplam}}, ziyaretGun: {name: {YYYY-MM-DD: visits}} (the last 120 days), aktif: {name: {weekStart: {fingerprint: 1}}} (the last 13 weeks), depo: {name: {key: value}}, islem: {name: {gun, sayi}} }
 let veri = { siteler: {}, ziyaret: {}, depo: {}, islem: {}, kullanici: {} };
 try { veri = { ...veri, ...JSON.parse(readFileSync(VERI, 'utf8')) }; } catch {}
 let kirli = false;
@@ -57,6 +57,7 @@ if (!CANLI && !veri.ornekKuruldu) {
 const DB = veritabani(VERI_KOK);
 // demo wallet: owner of the sample names (local demo only)
 if (!veri.ziyaretBaslangic) { veri.ziyaretBaslangic = Date.now(); kirli = true; }   // visits are kept per day from this moment on
+if (!veri.aktifBaslangic) { veri.aktifBaslangic = Date.now(); kirli = true; }       // active bees are kept per week from this moment on
 const demo = demoCuzdan(veri.demoGizli); if (!veri.demoGizli) { veri.demoGizli = demo.gizli; kirli = true; }
 veri.ayarlar ||= {};
 
@@ -104,7 +105,7 @@ async function ariSirasi(n) {
   ariSiraOnbellek.set(n, { dizi, zaman: Date.now() }); if (ariSiraOnbellek.size > 500) ariSiraOnbellek.delete(ariSiraOnbellek.keys().next().value);
   return dizi;
 }
-function sayacSil(n) { delete veri.ziyaret[n]; if (veri.ziyaretGun) delete veri.ziyaretGun[n]; if (veri.kullanici) delete veri.kullanici[n]; ariSiraOnbellek.delete(n); kirli = true; }
+function sayacSil(n) { delete veri.ziyaret[n]; if (veri.ziyaretGun) delete veri.ziyaretGun[n]; if (veri.aktif) delete veri.aktif[n]; if (veri.kullanici) delete veri.kullanici[n]; ariSiraOnbellek.delete(n); kirli = true; }
 // every address an app itself reports as its user: its own list (above) and, for the registry app (Pigeon), every name owner
 function uygulamaAdresleri(n) {
   const m = new Map(uygulamaListesi.get(n)?.adresler || []);
@@ -125,24 +126,69 @@ function ziyaretSay(n) {
   const gunler = Object.keys(gunluk); if (gunler.length > 120) for (const x of gunler.sort().slice(0, gunler.length - 120)) delete gunluk[x];
   kirli = true;
 }
-// The owner's numbers per week (weeks start on Monday 00:00 UTC, the last 12): visits, new bees (by the time each bee first arrived:
-// sign-in, sub-name or the app's own list), paid sales (shop orders + QR till) and their NIM. A week that ended before visits were kept per day has ziyaret: null.
+// The owner's numbers per week (weeks start on Monday 00:00 UTC, the last 12): visits, active and new bees, paid sales by channel
+// (shop orders and QR till) with their NIM, the best-selling products and the tips that arrived on chain.
+// New bees count by the time each bee first arrived (sign-in, sub-name or the app's own list). A week that ended before visits or
+// active bees were kept has null there; tips are null when the chain could not be read.
 const HAFTA_MS = 7 * 864e5;
 const haftaBasi = (ms) => { const d = new Date(ms); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - ((d.getUTCDay() + 6) % 7)); };
+// active bees: a short fingerprint (not the address) of everyone who signed in or used their player session in the cell that week; the last 13 weeks
+function aktifSay(n, adres) {
+  if (!n || !adres) return;
+  const h = haftaBasi(Date.now()), iz = createHash('sha256').update(kompakt(adres)).digest('hex').slice(0, 12);
+  const c = ((veri.aktif ||= {})[n] ||= {}), w = (c[h] ||= {});
+  if (w[iz]) return;
+  w[iz] = 1; kirli = true;
+  const eski = Object.keys(c).map(Number).sort((a, b) => a - b); while (eski.length > 13) delete c[eski.shift()];
+}
+// every player-session check also marks that player active this week
+function oyuncu(baslik, n) { const a = oyuncuOturumu(baslik, n); if (a) aktifSay(n, a); return a; }
+// tips = payments to the owner with the note "Tip <name>.nim" (what the cell page sends), read from the chain through Pigeon; kept 10 minutes
+const bahsisOnbellek = new Map();
+async function bahsisler(n) {
+  const c = bahsisOnbellek.get(n); if (c && Date.now() - c.zaman < 10 * 60000) return c.liste;
+  const adres = sahipAdresi(n); if (!adres) return [];
+  const r = await fetch(PIGEON + '/api/incoming/' + encodeURIComponent(adres) + '?since=1', { signal: AbortSignal.timeout(12000) });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const not = ('Tip ' + n + '.nim').toLowerCase();
+  const liste = (await r.json()).filter((t) => String(t.note || '').trim().toLowerCase() === not && (t.state === 'included' || t.state === 'confirmed'))
+    .map((t) => ({ t: Number(t.time) || 0, luna: Number(t.value) || 0 })).filter((t) => t.t > 0);
+  bahsisOnbellek.set(n, { zaman: Date.now(), liste }); if (bahsisOnbellek.size > 500) bahsisOnbellek.delete(bahsisOnbellek.keys().next().value);
+  return liste;
+}
 async function haftalik(n, simdi = Date.now()) {
   const arilar = (await ariSirasi(n)).map(([, z]) => Number(z) || 0).filter((t) => t > 0);
-  const satislar = [...Object.values(veri.siparis?.[n] || {}), ...Object.values(veri.kasa?.[n] || {})].filter((s) => s?.durum === 'odendi')
-    .map((s) => ({ t: Number(s.odeme?.zaman || s.zaman) || 0, luna: Number(s.value) || 0 })).filter((s) => s.t > 0);
+  const satis = (s, kanal) => ({ kanal, t: Number(s.odeme?.zaman || s.zaman) || 0, luna: Number(s.value) || 0, urun: s.urun || null, ad: s.ad || '' });
+  const satislar = [...Object.values(veri.siparis?.[n] || {}).filter((s) => s?.durum === 'odendi').map((s) => satis(s, 'siparis')),
+    ...Object.values(veri.kasa?.[n] || {}).filter((s) => s?.durum === 'odendi').map((s) => satis(s, 'kasa'))].filter((s) => s.t > 0);
   const gunler = Object.entries(veri.ziyaretGun?.[n] || {}).map(([g, x]) => ({ t: Date.parse(g + 'T00:00:00Z'), x: Number(x) || 0 })).filter((g) => g.t > 0);
-  const son = haftaBasi(simdi), zamanlar = [...arilar, ...satislar.map((s) => s.t), ...gunler.map((g) => g.t)].filter((t) => t <= simdi);
+  let tipler = null; try { tipler = await bahsisler(n); } catch {}
+  const son = haftaBasi(simdi), zamanlar = [...arilar, ...satislar.map((s) => s.t), ...gunler.map((g) => g.t), ...(tipler || []).map((x) => x.t)].filter((t) => t <= simdi);
   const ilk = Math.max(zamanlar.length ? haftaBasi(Math.min(...zamanlar)) : son, son - 11 * HAFTA_MS);
-  const hf = []; for (let b = ilk; b <= son; b += HAFTA_MS) hf.push({ start: b, ziyaret: 0, ari: 0, satis: 0, luna: 0 });
+  const hf = []; for (let b = ilk; b <= son; b += HAFTA_MS) hf.push({ start: b, ziyaret: 0, ari: 0, aktif: 0, siparis: 0, kasa: 0, lunaSiparis: 0, lunaKasa: 0, bahsis: 0, lunaBahsis: 0 });
   const kova = (t) => (t >= ilk && t <= simdi ? hf[Math.floor((t - ilk) / HAFTA_MS)] : null);
   for (const t of arilar) { const w = kova(t); if (w) w.ari++; }
-  for (const s of satislar) { const w = kova(s.t); if (w) { w.satis++; w.luna += s.luna; } }
   for (const g of gunler) { const w = kova(g.t); if (w) w.ziyaret += g.x; }
-  const bas = veri.ziyaretBaslangic || simdi;
-  return { ziyaretBaslangic: bas, haftalar: hf.map(({ luna, ...w }) => ({ ...w, ziyaret: w.start + HAFTA_MS <= bas ? null : w.ziyaret, nim: luna / LUNA })) };
+  const urun = new Map();
+  for (const s of satislar) {
+    const w = kova(s.t); if (!w) continue;
+    if (s.kanal === 'kasa') { w.kasa++; w.lunaKasa += s.luna; continue; }
+    w.siparis++; w.lunaSiparis += s.luna;
+    const k = s.urun || s.ad, u = urun.get(k) || { ad: s.ad || String(s.urun), adet: 0, luna: 0 }; u.adet++; u.luna += s.luna; urun.set(k, u);
+  }
+  for (const x of tipler || []) { const w = kova(x.t); if (w) { w.bahsis++; w.lunaBahsis += x.luna; } }
+  for (const [h, izler] of Object.entries(veri.aktif?.[n] || {})) { const w = kova(Number(h)); if (w) w.aktif = Object.keys(izler).length; }
+  const zBas = veri.ziyaretBaslangic || simdi, aBas = veri.aktifBaslangic || simdi;
+  return {
+    ziyaretBaslangic: zBas, aktifBaslangic: aBas, bahsisOkundu: tipler !== null,
+    haftalar: hf.map((w) => ({
+      start: w.start, ziyaret: w.start + HAFTA_MS <= zBas ? null : w.ziyaret, ari: w.ari, aktif: w.start + HAFTA_MS <= aBas ? null : w.aktif,
+      satis: w.siparis + w.kasa, siparis: w.siparis, kasa: w.kasa, nim: (w.lunaSiparis + w.lunaKasa) / LUNA, nimSiparis: w.lunaSiparis / LUNA, nimKasa: w.lunaKasa / LUNA,
+      bahsis: tipler === null ? null : w.bahsis, bahsisNim: tipler === null ? null : w.lunaBahsis / LUNA,
+    })),
+    // paid shop orders by product in these weeks, the best first (a till sale has no product)
+    urunler: [...urun.values()].sort((a, b) => b.luna - a.luna || b.adet - a.adet).slice(0, 8).map((u) => ({ ad: u.ad, adet: u.adet, nim: u.luna / LUNA })),
+  };
 }
 
 // --- SALES: Hive only issues the bill and watches the chain; money goes from the buyer DIRECTLY to the name owner.
@@ -565,11 +611,12 @@ const sunucu = createServer(async (req, res) => {
       if (r.hata) return gonder(res, 400, r);
       const k = ((veri.kullanici ||= {})[n] ||= {}), yeni = !k[r.adres];
       if (yeni && Object.keys(k).length < 100000) { k[r.adres] = Date.now(); kirli = true; }
+      aktifSay(n, r.adres);
       return gonder(res, 200, { tamam: true, yeni });
     }
     if (p === '/api/oyuncu/giris' && req.method === 'POST') { const b = JSON.parse(await govdeOku(req, 4000) || '{}'); const r = oyuncuGiris(b.mesaj, b.publicKey, b.signature);
       // every distinct address that signs in is a lasting user of that app (a lasting bee in the hive); the first sign-in time is kept
-      if (!r.hata) { const k = ((veri.kullanici ||= {})[r.isim] ||= {}); if (!k[r.adres] && Object.keys(k).length < 100000) { k[r.adres] = Date.now(); kirli = true; } }
+      if (!r.hata) { const k = ((veri.kullanici ||= {})[r.isim] ||= {}); if (!k[r.adres] && Object.keys(k).length < 100000) { k[r.adres] = Date.now(); kirli = true; } aktifSay(r.isim, r.adres); }
       return gonder(res, r.hata ? 403 : 200, r); }
     // Bee name: GET /api/ad/<name>/<address> public · PUT /api/ad/<name> {tercih:'kendi'|'alt'} only a signed-in player, for themselves
     if ((m = p.match(/^\/api\/ad\/([a-z0-9-]{1,32})\/([0-9A-Za-z %]{36,80})$/)) && req.method === 'GET') {

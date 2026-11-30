@@ -47,7 +47,7 @@ Every cell shows its bees, and that is how a project is seen in the hive window.
 - Permanent bees: every address that signs in with `db.signIn(wallet)` and every address that holds a sub-name of the cell. Each address counts once and never expires.
 - Today's bees: visitors of the site today. They reset every day (UTC).
 - Total visits: all daily visitors added up since the start.
-- Per week: in the cell's Bees tab the owner sees visits, new bees and paid sales (shop orders and till sales) for every week, so you can see how your site or app is doing. Only the owner sees them.
+- Per week: in the cell's Bees tab the owner sees, for every week, the visits, active bees (signed in or used their session that week, each once), new bees, paid sales split into shop orders and QR till sales, the earnings in NIM, the tips sent with the cell's tip button, and the best-selling products. So you can see how your site or app is doing. Only the owner sees them.
 
 Where the visits come from:
 

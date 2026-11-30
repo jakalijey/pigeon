@@ -1202,9 +1202,9 @@ const HAFTA_MS = 7 * 864e5, GR_G = 300, GR_Y = 96, r1 = (v) => Math.round(v * 10
 const haftaGun = (t) => new Date(t).toLocaleDateString(dil === 'tr' ? 'tr-TR' : 'en-US', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 const haftaBasligi = (h, buHafta) => (buHafta ? L('Bu hafta', 'This week') : L(`${haftaGun(h.start)} haftası`, `Week of ${haftaGun(h.start)}`));
 const haftaLejant = (kalemler) => `<div class="gr-lej">${kalemler.map(([sinif, ad]) => `<span><i class="gr-k ${sinif}"></i>${ad}</span>`).join('')}</div>`;
-// One chart. yigin: the stacked series, bottom first, [[field, class], ...]; nokta: [field, class] drawn as a dot on the same scale, or null.
+// One chart. yigin: the stacked series, bottom first, [[field, class], ...]; nokta: [field, class] drawn as a dot on the same scale, or null; bicim formats the labels (NIM).
 // Bars are rounded at the data end and square on the baseline; only the latest week and the highest one carry their total (the rest is in the readout and the table).
-function haftaGrafik(hf, yigin, nokta, ad) {
+function haftaGrafik(hf, yigin, nokta, ad, bicim) {
   const n = hf.length, taban = GR_Y - 15, tavan = 14, gen = GR_G / n, en = Math.min(22, gen * 0.64);
   const sayi = (h, k) => Number(h[k]) || 0, toplam = (h) => yigin.reduce((t, [k]) => t + sayi(h, k), 0);
   const tepe = Math.max(1, ...hf.map((h) => Math.max(toplam(h), nokta ? sayi(h, nokta[0]) : 0))), boy = (v) => Math.max(2, (v / tepe) * (taban - tavan));
@@ -1222,7 +1222,7 @@ function haftaGrafik(hf, yigin, nokta, ad) {
         c += ust ? yol(x, y - ph, en, ph, s) : `<rect class="${s}" x="${r1(x)}" y="${r1(y - ph)}" width="${r1(en)}" height="${r1(ph)}"/>`;
         y -= ph + 2;
       });
-      if (etiket.has(i)) c += `<text x="${r1(orta)}" y="${r1(taban - H - (nokta ? 6 : 4))}">${t}</text>`;
+      if (etiket.has(i)) c += `<text x="${r1(orta)}" y="${r1(taban - H - (nokta ? 6 : 4))}">${bicim ? bicim(t) : t}</text>`;
     }
     if (nokta && sayi(h, nokta[0]) > 0) c += `<circle class="${nokta[1]}" cx="${r1(orta)}" cy="${r1(taban - boy(sayi(h, nokta[0])))}" r="4.5"/>`;
     return c;
@@ -1281,24 +1281,54 @@ async function grafikAc() {
   });
 }
 
-// ---- the owner's own numbers per week, in the Bees card: visits to the site, new bees, paid sales. Only the owner sees them (/api/haftalik needs the owner's session).
+// ---- the owner's own numbers per week, in the Bees card: visits, active and new bees, sales by channel, earnings, tips and the best-selling products.
+// Only the owner sees them (/api/haftalik needs the owner's session).
 async function haftaDoldur(p) {
   const kap = $('aHafta'); if (!kap) return;
   const d = await api('/api/haftalik/' + p.isim).then((r) => (r.ok ? r.json() : null)).catch(() => null);
   if (!d?.haftalar?.length || !kap.isConnected) { kap.hidden = true; return; }
-  const bas = Number(d.ziyaretBaslangic) || Date.now(), hf = d.haftalar.map((h) => ({ ...h }));
-  while (hf.length < 4) { const b = hf[0].start - HAFTA_MS; hf.unshift({ start: b, ziyaret: b + HAFTA_MS <= bas ? null : 0, ari: 0, satis: 0, nim: 0 }); }
-  const tarih = new Date(bas).toLocaleDateString(dil === 'tr' ? 'tr-TR' : 'en-US', { day: 'numeric', month: 'long' });
+  const zBas = Number(d.ziyaretBaslangic) || Date.now(), aBas = Number(d.aktifBaslangic) || Date.now(), tipOk = d.bahsisOkundu !== false, hf = d.haftalar.map((h) => ({ ...h }));
+  while (hf.length < 4) {
+    const b = hf[0].start - HAFTA_MS, once = (bas) => (b + HAFTA_MS <= bas ? null : 0);
+    hf.unshift({ start: b, ziyaret: once(zBas), ari: 0, aktif: once(aBas), satis: 0, siparis: 0, kasa: 0, nim: 0, nimSiparis: 0, nimKasa: 0, bahsis: tipOk ? 0 : null, bahsisNim: tipOk ? 0 : null });
+  }
+  const tarih = (t) => new Date(t).toLocaleDateString(dil === 'tr' ? 'tr-TR' : 'en-US', { day: 'numeric', month: 'long' });
+  const satisVar = hf.some((h) => h.satis > 0), tipVar = hf.some((h) => h.bahsis > 0);
+  const hucre = (baslik, icerik) => `<div><div class="gr-et">${baslik}</div>${icerik}</div>`, bos = (yazi) => `<div class="gr-bos">${yazi}</div>`;
+  const kanal = haftaLejant([['gr-odeme', L('sipariş', 'orders')], ['gr-ari', L('kasa', 'till')]]);
+  const enIyi = d.urunler || [], tepe = Math.max(1e-9, ...enIyi.map((u) => u.nim));
+  const urunListe = enIyi.length
+    ? `<div class="gr-urunler">${enIyi.map((u) => `<div class="gr-urun"><span class="ad">${esc(u.ad)}</span><span class="sayi">${u.adet} ${L('adet', 'sold')} · ${sayiYaz(u.nim)} NIM</span><span class="cubuk"><i class="gr-odeme" style="width:${Math.max(4, Math.round((u.nim / tepe) * 100))}%"></i></span></div>`).join('')}</div>`
+    : bos(L('Bu haftalarda ürün satılmadı. Ürünlerini Görünüm sekmesindeki listeye ekleyebilirsin.', 'No products sold in these weeks. Add your products in the My page tab.'));
   kap.hidden = false;
-  // visits (dozens or more) and new bees (a few) are different scales: three small charts side by side on a wide card, one under another on a phone
-  kap.innerHTML = `<div class="gr-izgara"><div><div class="gr-et">${L('Haftalık ziyaret', 'Visits per week')}</div>${haftaGrafik(hf, [['ziyaret', 'gr-alinan']], null, L('Haftalık ziyaret', 'Visits per week'))}</div>
-    <div><div class="gr-et">${L('Haftalık yeni arı', 'New bees per week')}</div>${haftaGrafik(hf, [['ari', 'gr-ari']], null, L('Haftalık yeni arı', 'New bees per week'))}</div>
-    <div><div class="gr-et">${L('Haftalık satış', 'Sales per week')}</div>${hf.some((h) => h.satis > 0) ? haftaGrafik(hf, [['satis', 'gr-odeme']], null, L('Haftalık satış', 'Sales per week'))
-      : `<div class="gr-bos">${L('Bu haftalarda satış yok. Ödenen ürün siparişleri ve kasa satışları burada görünür.', 'No sales in these weeks. Paid shop orders and till sales show here.')}</div>`}</div></div>
+  kap.innerHTML = `<div class="gr-izgara">
+    ${hucre(L('Haftalık ziyaret', 'Visits per week'), haftaGrafik(hf, [['ziyaret', 'gr-alinan']], null, L('Haftalık ziyaret', 'Visits per week')))}
+    ${hucre(L('Haftalık arılar', 'Bees per week'), haftaLejant([['gr-hediye', L('aktif', 'active')], ['gr-odeyen yuvarlak', L('yeni', 'new')]]) + haftaGrafik(hf, [['aktif', 'gr-hediye']], ['ari', 'gr-odeyen'], L('Haftalık aktif ve yeni arı', 'Active and new bees per week')))}
+    ${hucre(L('Haftalık satış', 'Sales per week'), satisVar ? kanal + haftaGrafik(hf, [['siparis', 'gr-odeme'], ['kasa', 'gr-ari']], null, L('Haftalık satış', 'Sales per week'))
+      : bos(L('Bu haftalarda satış yok. Ödenen ürün siparişleri ve kasa satışları burada görünür.', 'No sales in these weeks. Paid shop orders and till sales show here.')))}
+    ${hucre(L('Haftalık kazanç (NIM)', 'Earnings per week (NIM)'), satisVar ? kanal + haftaGrafik(hf, [['nimSiparis', 'gr-odeme'], ['nimKasa', 'gr-ari']], null, L('Haftalık kazanç', 'Earnings per week'), sayiYaz)
+      : bos(L('Satış olunca kazancın burada görünür.', 'Your earnings show here once you sell.')))}
+    ${hucre(L('Haftalık bahşiş (NIM)', 'Tips per week (NIM)'), !tipOk ? bos(L('Bahşişler şu an zincirden okunamadı; biraz sonra yeniden aç.', 'Tips could not be read from the chain right now; open again a bit later.'))
+      : tipVar ? haftaGrafik(hf, [['bahsisNim', 'gr-alinan']], null, L('Haftalık bahşiş', 'Tips per week'), sayiYaz)
+      : bos(L('Bu haftalarda bahşiş gelmedi. Peteğindeki bahşiş düğmesiyle gönderilenler burada görünür.', 'No tips in these weeks. Tips sent with the tip button on your cell show here.')))}
+    ${hucre(L('En çok satan ürünler', 'Best-selling products'), urunListe)}
+  </div>
     <div class="gr-oku" aria-live="polite"></div>
-    ${haftaTablosu(hf, [['ziyaret', L('Ziyaret', 'Visits')], ['ari', L('Yeni arı', 'New bees')], ['satis', L('Satış', 'Sales')], ['nim', 'NIM', sayiYaz]])}
-    <small class="gr-not">${L(`Haftalar pazartesi başlar (UTC). Ziyaretler ${tarih} tarihinden beri haftalık tutuluyor, öncesinde yalnız toplam vardı. Yeni arı: o hafta gelen arı (cüzdanla giren, alt isim alan ya da uygulamanın kullanıcısı). Satış: ödenmiş ürün siparişi ya da kasa satışı. Bu sayıları yalnız sen görüyorsun.`, `Weeks start on Monday (UTC). Visits are kept per week since ${tarih}; before that there was only a total. New bee: a bee that arrived that week (signed in with a wallet, took a sub-name or uses the app). Sale: a paid shop order or till sale. Only you see these numbers.`)}</small>`;
-  haftaBagla(kap, hf, (h, buHafta) => `${haftaBasligi(h, buHafta)}: ${h.ziyaret === null ? L('ziyaret o zaman sayılmıyordu', 'visits were not counted then') : `${h.ziyaret} ${L('ziyaret', h.ziyaret === 1 ? 'visit' : 'visits')}`} · ${h.ari} ${L('yeni arı', h.ari === 1 ? 'new bee' : 'new bees')} · ${h.satis} ${L('satış', h.satis === 1 ? 'sale' : 'sales')} · ${sayiYaz(h.nim)} NIM`);
+    ${haftaTablosu(hf, [['ziyaret', L('Ziyaret', 'Visits')], ['aktif', L('Aktif arı', 'Active bees')], ['ari', L('Yeni arı', 'New bees')], ['satis', L('Satış', 'Sales')], ['nim', 'NIM', sayiYaz], ['bahsisNim', L('Bahşiş', 'Tips'), sayiYaz]])}
+    <small class="gr-not">${L(`Haftalar pazartesi başlar (UTC). Ziyaret ${tarih(zBas)}, aktif arı ${tarih(aBas)} tarihinden beri haftalık tutuluyor; öncesi boş. Aktif arı: o hafta cüzdanla giren ya da oturumuyla peteğini kullanan kişi, her kişi haftada bir kez sayılır. Yeni arı: o hafta ilk kez gelen (giriş, alt isim ya da uygulamanın kullanıcısı). Satış: ödenmiş ürün siparişi (sipariş) ya da QR kasa satışı (kasa). Bahşiş: peteğindeki bahşiş düğmesiyle gelen, zincirde görülen NIM. Bu sayıları yalnız sen görüyorsun.`,
+      `Weeks start on Monday (UTC). Visits are kept per week since ${tarih(zBas)} and active bees since ${tarih(aBas)}; before that they are empty. Active bee: someone who signed in with a wallet or used your cell with their session that week, each person counted once a week. New bee: someone who came for the first time that week (sign-in, sub-name or your app's user). Sale: a paid shop order (orders) or a QR till sale (till). Tips: NIM sent with the tip button on your cell, seen on chain. Only you see these numbers.`)}</small>`;
+  haftaBagla(kap, hf, (h, buHafta) => {
+    const sayi = (v, tr, en1, en) => `${v} ${L(tr, v === 1 ? en1 : en)}`;
+    const parca = [
+      h.ziyaret === null ? L('ziyaret o zaman sayılmıyordu', 'visits were not counted then') : sayi(h.ziyaret, 'ziyaret', 'visit', 'visits'),
+      h.aktif === null ? L('aktif arı o zaman sayılmıyordu', 'active bees were not counted then') : sayi(h.aktif, 'aktif arı', 'active bee', 'active bees'),
+      sayi(h.ari, 'yeni arı', 'new bee', 'new bees'),
+      sayi(h.satis, 'satış', 'sale', 'sales') + (h.satis ? ` (${sayi(h.siparis, 'sipariş', 'order', 'orders')}, ${sayi(h.kasa, 'kasa', 'till', 'till')})` : ''),
+      `${sayiYaz(h.nim)} NIM`,
+      h.bahsis === null ? L('bahşiş okunamadı', 'tips not read') : `${sayi(h.bahsis, 'bahşiş', 'tip', 'tips')} (${sayiYaz(h.bahsisNim)} NIM)`,
+    ];
+    return `${haftaBasligi(h, buHafta)}: ${parca.join(' · ')}`;
+  });
 }
 
 // ---- search

@@ -4,6 +4,25 @@ What changed in Pigeon, newest first. The app at <https://pigeon.heylogram.com> 
 
 Versions: the app and its server are numbered here (0.x while the name rules can still grow). The SDK has its own number on npm as [`pigeon-nim`](https://www.npmjs.com/package/pigeon-nim); a release that changes it says so.
 
+## 0.12.2 (30 November 2026): Active bees, earnings, best-selling products and tips for every owner
+
+The Bees tab of your cell now has six parts. What each one counts, one by one:
+
+- **Visits per week.** Visitors of your site, once per person per day, added up for the week. Kept per day since 30 November 2026 (0.12.1); earlier weeks are empty.
+- **Bees per week: active and new.** New: everyone who came to your cell for the first time that week (a wallet sign-in, a sub-name or a user on your app's own list); this goes back to your first bee. Active (new in this version): everyone who signed in or used your cell with their player session that week, each person counted once a week. Active bees are kept from 30 November 2026 on, as a short fingerprint per person, not the address.
+- **Sales per week: orders and till.** Paid sales, split by where they came from: shop orders (a product from your list, bought on your cell or through the SDK) and QR till sales (a one-time code from Take payment). Only sales whose payment Hive saw on chain count; unpaid and expired ones do not.
+- **Earnings per week (NIM).** The NIM of those sales, orders and till apart, back to your first sale. The money always went from the buyer straight to your wallet; Hive only counts it.
+- **Tips per week (NIM).** Tips sent with the tip button on your cell (they carry the note `Tip <name>.nim`), read from the chain through Pigeon, so tips from before this version count too. A plain payment to your address without that note is not a tip here.
+- **Best-selling products.** Your products in these weeks, by the NIM they earned, with how many were sold. A till sale has no product, so it is not in this list.
+
+Tap a week in any chart and one line shows all its numbers; "Show as a table" lists every week. Only you see these numbers.
+
+- **Server.** `GET /api/haftalik/<name>` (owner's session) now also answers, per week, `aktif`, `siparis`, `kasa`, `nimSiparis`, `nimKasa`, `bahsis` and `bahsisNim`, and next to the weeks `urunler` (best-selling products), `aktifBaslangic` and `bahsisOkundu` (false when the chain could not be read; tips are kept 10 minutes). Earlier fields answer as before. The Hive server was redeployed with only this change.
+- **The guide for coding agents** (`hive/llms-full.txt`, `AGENTS.md`) lists what the owner sees per week.
+
+<p><img src="docs/hive-owner-numbers.png" width="560" alt="A cell owner's numbers per week with sample data: visits, active and new bees, sales by orders and till, earnings, tips and best-selling products"> <img src="docs/hive-owner-numbers-phone.png" width="190" alt="The same on a phone"></p>
+<p><img src="docs/hive-owner-numbers-night.png" width="560" alt="The same at night"></p>
+
 ## 0.12.1 (30 November 2026): Your own numbers, every week
 
 - **For every name owner.** The usage chart of 0.12.0 shows the whole registry. Now every owner also gets their own: the Bees tab of a cell shows visits to the site, new bees and paid sales (shop orders and QR till sales, with their NIM) for every week. Tap a week to read it; "Show as a table" lists them all. Only the owner sees these numbers.

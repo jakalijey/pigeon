@@ -469,6 +469,10 @@
   .gr-say { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 10px 0 6px; text-align: center; } .gr-say b { display: block; font-size: 18px; } .gr-say span { font-size: 11px; color: var(--muted); }
   .a-hafta { --gr-zemin: #FFFAF0; margin-top: 12px; padding-top: 6px; border-top: 1px solid var(--line); } html.gece .a-hafta { --gr-zemin: #221408; }
   .gr-izgara { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 6px 28px; } .gr-izgara > div { max-width: 460px; } .gr-ari { fill: #7C3AED; background: #7C3AED; }
+  .gr-urunler { display: grid; gap: 8px; margin-top: 2px; } .gr-urun { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 10px; font-size: 12px; }
+  .gr-urun .ad { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .gr-urun .sayi { color: var(--muted); text-align: right; white-space: nowrap; }
+  .gr-urun .cubuk { grid-column: 1 / -1; height: 8px; border-radius: 4px; background: var(--alan); overflow: hidden; } .gr-urun .cubuk i { display: block; height: 100%; border-radius: 4px; }
+  .gr-tablo { overflow-x: auto; }
   .grafik .gr-not { display: block; font-size: 11px; color: var(--muted); }
   /* profile, menu, receipts (Nov 2026) */
   #oda .a-profil { font: 700 clamp(16px, 1.4vw, 20px) system-ui; color: var(--vurgu); margin-bottom: 2px; overflow-wrap: anywhere; }
