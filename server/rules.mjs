@@ -75,10 +75,18 @@ export function parsePrimary(hex) {
 }
 export const isValidFullName = (n) => { const p = String(n).split('.'); return (p.length === 1 || p.length === 2) && p.every(isValidName); };
 
-// Single pass in block order; campaigns and personal gifts come from the registry's own (plain) outgoing transactions. The FIRST valid registration of a name wins.
-// Returns { regs, campaigns (fp -> {count,left,until,height}), openSubs (Set) }. The registry computes it once per rebuild.
+// Price table on chain: the registry's own plain account sends "fiyat:<1>,<2>,<3>,<4>,<5+>" (whole NIM by name length).
+// It applies from the NEXT block on; a name registered before keeps the price it was registered under.
+export function parsePrices(hex) {
+  const m = /^fiyat:([1-9][0-9]{0,9}),([1-9][0-9]{0,9}),([1-9][0-9]{0,9}),([1-9][0-9]{0,9}),([1-9][0-9]{0,9})$/.exec(text(hex));
+  return m ? m.slice(1).map((x, i) => [i + 1, Number(x) * 1e5]) : null;
+}
+
+// Single pass in block order; campaigns, price tables and personal gifts come from the registry's own (plain) outgoing transactions. The FIRST valid registration of a name wins.
+// Returns { regs, campaigns (fp -> {count,left,until,height}), openSubs (Set), chosen, prices (the table for new registrations) }. The registry computes it once per rebuild.
 export function analyze(txs, { registry, prices }) {
   const reg = compact(registry);
+  let fiyat = prices, bekleyen = null;       // the table in force; an announced one waits for the next block
   const campaigns = new Map();               // iz -> { count, left, until, height }
   const owners = new Map();                  // name -> owner (first registration)
   const openSubs = new Set();                // parent names with open sub-names
@@ -92,10 +100,13 @@ export function analyze(txs, { registry, prices }) {
     return true;
   };
   for (const t of [...txs].filter(counts).sort(order)) {
+    if (bekleyen && (t.blockHeight ?? 0) > bekleyen.height) { fiyat = bekleyen.table; bekleyen = null; }
     if (!t.sender) continue;                 // Nimiq Pay vault owner not resolved yet: waiting
     // registry branch: only transactions from the registry's OWN plain account (an HTLC cannot pose as the registry)
     if (compact(t.sender) === reg && compact(t.recipient) !== reg) {
       if (t.senderType === 'htlc' || (t.payer && compact(t.payer) !== reg)) continue;
+      const yeni = parsePrices(t.data?.raw);
+      if (yeni) { bekleyen = { height: t.blockHeight ?? 0, table: yeni }; continue; }
       const g = parseGift(t.data?.raw);
       if (g) { campaigns.set(g.hash, { count: g.count, left: g.count, until: g.until, height: t.blockHeight ?? 0 }); continue; }
       const given = parseNote(t.data?.raw);  // personal gift from the registry: the recipient owns the name
@@ -108,7 +119,7 @@ export function analyze(txs, { registry, prices }) {
     const me = compact(t.sender);
     const name = parseNote(t.data?.raw);
     if (name) {
-      if (RESERVED.has(name) || t.value < priceOf(name, prices)) continue;
+      if (RESERVED.has(name) || t.value < priceOf(name, fiyat)) continue;
       add(t, name, me); continue;
     }
     const toggle = parseSubToggle(t.data?.raw);
@@ -137,9 +148,9 @@ export function analyze(txs, { registry, prices }) {
     const giftOk = c && c.left > 0 && (t.blockHeight ?? 0) > c.height && (t.timestamp ?? 0) <= c.until && r.name.length >= GIFT_MIN_LEN && !owners.has(r.name) && !giftUsed.has(h + '|' + me);
     if (giftOk) { c.left--; giftUsed.add(h + '|' + me); add(t, r.name, me, { gift: true, campaign: h }); continue; }
     // if the code fails, the normal rule applies: it still registers when the payment covers the price
-    if (t.value >= priceOf(r.name, prices)) add(t, r.name, me);
+    if (t.value >= priceOf(r.name, fiyat)) add(t, r.name, me);
   }
-  return { regs: out, campaigns, openSubs, chosen };
+  return { regs: out, campaigns, openSubs, chosen, prices: bekleyen ? bekleyen.table : fiyat };
 }
 export const registrationsFrom = (txs, opts) => analyze(txs, opts).regs;
 

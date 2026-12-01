@@ -33,7 +33,7 @@ Money is a letter. You write `mert.nim`, seal it, and the pigeon flies to the ri
 
 Everything happens with real NIM on Nimiq mainnet, through the Nimiq Pay wallet. The app never holds keys or funds.
 
-**Cost.** Using Pigeon is free and takes no fee on payments. Registering a name is a one-time payment (5 or more letters: 50 NIM, 4: 200, 3: 500, 2: 1000, 1: 100000), with no yearly rent; the gift code `HIVE80` (a free name for the first 80 builders) ended on 11 November 2026 (UTC).
+**Cost.** Using Pigeon is free and takes no fee on payments. Registering a name is a one-time payment of about 1 USD in NIM for 5 or more letters (4 letters: 3 USD, 3: 5, 2: 8, 1: 10), with no yearly rent. The exact NIM prices are announced on chain by the registry and shown in the app; a name registered earlier keeps the price it was registered under. The rest of this line is history: the gift code `HIVE80` (a free name for the first 80 builders) ended on 11 November 2026 (UTC).
 
 **Tokens.** Pigeon pays in NIM, which meets the Cycle III rule ("USDT, NIM, or both"). USDT by name is planned: today a Mini App needs POL for gas to send USDT on Polygon, and USDT payments in Nimiq Pay were under maintenance on 25 October 2026.
 
@@ -54,7 +54,9 @@ Receiving in Nimiq Pay: money sent to a name lands on that top-up address, and N
 
 The earliest valid registration of a name wins: lower block height first, and inside the same block the lower transaction hash. Later payments for a name that is already taken do not change its owner. The first name an address registers is its primary name, used to show who you are. An owner of several names can choose another one at any time: a transaction to the registry with the note `ana:<name>`. The latest valid choice wins; a choice for a name the sender does not own is ignored.
 
-Prices depend on length: shorter names cost more. A few names such as `nim`, `nimiq`, `admin` and `wallet` are reserved. The exact list and prices are in `server/config.example.json` and `server/rules.mjs`.
+Prices depend on length: shorter names cost more. A few names such as `nim`, `nimiq`, `admin` and `wallet` are reserved. The reserved list is in `server/rules.mjs`.
+
+Prices are on chain too: the registry announces a price table with the note `fiyat:<1>,<2>,<3>,<4>,<5+>` (whole NIM by name length). Only the registry's own account can announce one, and a table applies from the next block on, so a name registered earlier keeps the price it was registered under. Before the first announcement the prices in `server/config.example.json` applied. The first table was announced on 1 December 2026: `fiyat:60208,48167,30104,18062,6021` (transaction `a4f0c9113661b68248c2227e644664831602e4268b22f5efedbf0207a7bdef11`).
 
 ### Sub-names
 
@@ -136,13 +138,13 @@ Then open `http://127.0.0.1:5290` in a browser to look around. Sending needs Nim
 
 Amounts are in luna (1 NIM = 100,000 luna).
 
-The note words come from Turkish: `alt` = sub-name, `altac` / `altkapa` = open / close sub-names, `hediye` = gift, `ode` = pay, `ana` = the main name an address shows. They stay as they are because names already registered on chain use them.
+The note words come from Turkish: `alt` = sub-name, `altac` / `altkapa` = open / close sub-names, `hediye` = gift, `ode` = pay, `ana` = the main name an address shows, `fiyat` = price. They stay as they are because names already registered on chain use them.
 
 ## Hive: a home for every name
 
 A name is more useful when something lives at it. [Hive](https://hive.heylogram.com) shows every name from this registry as a cell in a hive, and the owner signs in with the same wallet:
 
-- **Site and domain.** Upload a built site as a `.zip`, or link a site on your own server. Connect a domain you bought; the certificate comes by itself.
+- **Site and domain.** Upload a built site as a `.zip` (a one-time 10 USD in NIM per name since 1 December 2026; names that had a site before then never pay), or link a site on your own server for free. Connect a domain you bought; the certificate comes by itself.
 - **Database with server-side rules.** Every name has its own document database. Players sign in by signature and write only their own document; field rules (type, min, max, length, "only goes up", "locked", time limits) are checked on the server.
 - **Sell, tip and get paid at the counter.** Products are listed in signed settings and paid wallet to wallet; Hive marks an order paid when it sees the payment on chain. The QR till makes a one-time `nimiq:` code for a sale. Nimiq Pay drops the note of a scanned code, so each open sale gets a unique amount (12 NIM becomes 12.00387) and is matched by that exact amount on chain. Money never passes through Hive.
 - **Sub-names live in the cell.** `lale.garura.nim` shows inside garura's cell, and a player who has both an own name and a sub-name picks which one an app shows.

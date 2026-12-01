@@ -3,9 +3,9 @@ import { kovanMotoru, R0, GECE } from '/motor.js';
 import qrcode from '/qrcode.js';
 const $ = (id) => document.getElementById(id);
 
-// ---- environment: same origin locally; live, the page runs inside a heylogram.com code-site frame and the API is on signal.heylogram.tv
+// ---- environment: same origin locally; live, the page runs inside a heylogram.com code-site frame and the API is on api.heylogram.com/hive
 const YEREL = ['127.0.0.1', 'localhost'].includes(location.hostname);
-const API = YEREL ? '' : 'https://signal.heylogram.tv/kovanapi';
+const API = YEREL ? '' : 'https://api.heylogram.com/hive';
 const CERCEVE = window.parent !== window;
 
 // ---- language: Nimiq Pay's language (via the bridge) or the browser language; English by default
@@ -211,7 +211,7 @@ async function odaCiz(yeni) {
   if (!urunler.length) v.kartlar = v.kartlar.filter((k) => k !== 'urun');
   // if the till is closed to visitors the balance is never asked for
   const bakiye = p.ornek || !(sahip || v.kartlar.includes('kasa')) ? null
-    : await fetch('https://signal.heylogram.tv/pigeonapi/api/balance/' + encodeURIComponent(p.adres)).then((r) => r.json()).then((j) => j.value / 1e5).catch(() => null);
+    : await fetch('https://api.heylogram.com/pigeon/api/balance/' + encodeURIComponent(p.adres)).then((r) => r.json()).then((j) => j.value / 1e5).catch(() => null);
   if (secili !== h || !odaAcik) return;
   odaDurum = { h, p, ayar, bakiye, v, sahip, sahipMi, yeni, medya, urunler };
   const oda = $('oda'); oda.classList.toggle('sahip', sahip);
@@ -269,7 +269,7 @@ function kasaDoldur({ h, p, bakiye }) {
     requestAnimationFrame(f); };
   if (bakiye == null) { $('bak').innerHTML = '– <span>NIM</span>'; return; }
   kavanoz(0, bakiye, 500);
-  const kasaSor = (deneme) => fetch('https://signal.heylogram.tv/pigeonapi/api/vaults/' + encodeURIComponent(p.adres)).then((r) => r.json()).then((x) => {
+  const kasaSor = (deneme) => fetch('https://api.heylogram.com/pigeon/api/vaults/' + encodeURIComponent(p.adres)).then((r) => r.json()).then((x) => {
     if (secili !== h || !odaAcik || !$('bak')) return;
     if (x.pending && deneme < 6) { setTimeout(() => kasaSor(deneme + 1), 15000); return; }
     const toplam = x.total / 1e5; if (!(toplam > bakiye)) return;
@@ -333,7 +333,7 @@ function disYuz({ p, v, yeni }) {
   const ks = v.kartlar, site = ks.includes('site') ? p.site : null, gun = p.zaman ? Math.max(1, Math.ceil((Date.now() - p.zaman) / 864e5)) : null;
   const BUYUK = {
     site: () => !site ? '' : `<div class="a-cerceve"><div class="a-cam"><div class="a-bar"><i></i><i></i><i></i><span>${esc(siteGoster(site.adres))}</span></div>
-      ${v.kapak === 'gorsel' && gorsel(p, 'kapak') ? `<img class="a-kapak" src="${esc(gorsel(p, 'kapak'))}" alt="" />` : /^https:\/\//.test(siteAdres(site.adres)) ? `<img class="a-onizle" src="https://signal.heylogram.tv/kovanapi/api/onizle/${encodeURIComponent(p.isim)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()" />` : ''}<div class="a-onsite ${v.kapak === 'gorsel' && gorsel(p, 'kapak') ? 'kapakli' : /^https:\/\//.test(siteAdres(site.adres)) ? 'kapakli canli' : ''}"><b>${esc(site.baslik || p.isim + '.nim')}</b><span>${esc(siteGoster(site.adres))}</span><a class="a-btn ana" href="${esc(siteAdres(site.adres))}" target="_blank" rel="noopener" data-hl-misafir="1">${L('Siteyi aç', 'Open site')}</a></div></div>
+      ${v.kapak === 'gorsel' && gorsel(p, 'kapak') ? `<img class="a-kapak" src="${esc(gorsel(p, 'kapak'))}" alt="" />` : /^https:\/\//.test(siteAdres(site.adres)) ? `<img class="a-onizle" src="https://api.heylogram.com/hive/api/onizle/${encodeURIComponent(p.isim)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()" />` : ''}<div class="a-onsite ${v.kapak === 'gorsel' && gorsel(p, 'kapak') ? 'kapakli' : /^https:\/\//.test(siteAdres(site.adres)) ? 'kapakli canli' : ''}"><b>${esc(site.baslik || p.isim + '.nim')}</b><span>${esc(siteGoster(site.adres))}</span><a class="a-btn ana" href="${esc(siteAdres(site.adres))}" target="_blank" rel="noopener" data-hl-misafir="1">${L('Siteyi aç', 'Open site')}</a></div></div>
       ${site.yayin ? `<span class="a-etiket">${L('Güncellendi: ', 'Updated: ')}${gunOnce(site.yayin)}</span>` : ''}</div>`,
     // the same three hexagons as everywhere (the old strip of small cells looked like another counter)
     ari: () => `<div class="a-sahne-ari">${KUCUK.ari()}</div>`,
@@ -983,6 +983,38 @@ async function panoyaYaz(metin) {
   try { const a = document.createElement('textarea'); a.value = metin; a.setAttribute('readonly', ''); a.style.cssText = 'position:fixed;top:-1000px;opacity:0'; document.body.appendChild(a); a.select(); const ok = document.execCommand('copy'); a.remove(); return ok; } catch { return false; }
 }
 const gorunumAnahtari = (k) => k === 'tanitim' || k.startsWith('vitrin.');
+// Upload fee (on since 1 December 2026): the panel asks the server first; when the server has no fee set it never asks.
+const SITE_UCRETI_ACIK = true;
+// Hive's upload fee (one payment per name; linking a site on your own server stays free). true = uploading may go on.
+async function siteUcretiHazir(p) {
+  const d = await api('/api/site-ucreti/' + p.isim).then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
+  if (!d.gerekli) return true;
+  const fiyat = (d.usd ? d.usd + ' USD ≈ ' : '') + sayiYaz(d.tutar / 1e5) + ' NIM';
+  if (!(await onayIste(L('Siteyi Hive’a yüklemek: ', 'Uploading to Hive: ') + fiyat,
+    L('Bu isim için tek ödeme, bir daha ödenmez. Kendi sunucundaki siteyi bağlamak ücretsiz.', 'One payment for this name, never again. Linking a site on your own server is free.'), L('Öde', 'Pay')))) return false;
+  const c = await cuzdan(); if (!c?.sendBasicTransactionWithData) { bildir(L('Cüzdan yok: Nimiq Pay ya da Heylogram Wallet ile aç', 'No wallet: open in Nimiq Pay or with Heylogram Wallet')); return false; }
+  const r = await api('/api/site-ucreti/' + p.isim, { method: 'POST' }); if (await yetkiYok(r)) return false;
+  const k = await r.json().catch(() => ({}));
+  if (!k.gerekli) return true;
+  if (!k.memo || !k.adres || !k.tutar) { bildir(L('Ödeme isteği açılamadı, biraz sonra dene', 'Could not open the payment request, try again soon')); return false; }
+  try {
+    const s = await c.sendBasicTransactionWithData({ recipient: k.adres, value: k.tutar, fee: 0, data: k.memo });   // the memo ties the payment to this name
+    if (s?.error) throw new Error(s.error.message || 'reddedildi');
+  } catch (e) {
+    const m = String(e?.message || e);
+    bildir(/exceeds balance|insufficient|not enough/i.test(m) ? L('Bakiyen yetmiyor; para gitmedi.', 'Your balance is not enough; no money moved.')
+      : /cancel|denied|reject|reddedildi|closed/i.test(m) ? L('Vazgeçildi; para gitmedi.', 'Cancelled; no money moved.') : L('Gönderilmedi, para gitmedi.', 'Not sent, no money moved.'));
+    return false;
+  }
+  bildir(L('Ödeme gönderildi, zincirde görülmesi bekleniyor…', 'Payment sent, waiting to see it on chain…'));
+  for (let i = 0; i < 40; i++) {
+    await new Promise((ok) => setTimeout(ok, 3000));
+    const x = await api('/api/site-ucreti/' + p.isim).then((y) => (y.ok ? y.json() : {})).catch(() => ({}));
+    if (x.gerekli === false) return true;
+  }
+  bildir(L('Ödeme henüz görünmedi; birkaç dakika sonra yeniden yükle, ikinci kez ödeme isteği gelmez.', 'Payment not seen yet; upload again in a few minutes, you will not be asked to pay twice.'));
+  return false;
+}
 async function islem(ne, el) {
   const p = secili.p;
   if (ne === 'giris') return girisYap(p, el);
@@ -1035,7 +1067,7 @@ async function islem(ne, el) {
     // "Auto-deposit threshold" (5 NIM by default). So spendable = the vault; the rest is waiting. Too little -> say it here, do not open Pay.
     let harcanir = null, bekleyen = 0;
     try {
-      const h = await c.listAccounts?.(), adresler = (Array.isArray(h) ? h : []).map((x) => (typeof x === 'string' ? x : x?.address)).filter(Boolean), P = 'https://signal.heylogram.tv/pigeonapi/api/';
+      const h = await c.listAccounts?.(), adresler = (Array.isArray(h) ? h : []).map((x) => (typeof x === 'string' ? x : x?.address)).filter(Boolean), P = 'https://api.heylogram.com/pigeon/api/';
       const bilgi = await Promise.all(adresler.map(async (a) => {
         const [b, t] = await Promise.all([fetch(P + 'balance/' + encodeURIComponent(a)).then((r) => r.json()).catch(() => null), fetch(P + 'address/' + encodeURIComponent(a)).then((r) => r.json()).catch(() => null)]);
         return { deger: Number.isFinite(b?.value) ? b.value / 1e5 : null, kasa: t?.type === 'htlc' };
@@ -1107,8 +1139,10 @@ async function islem(ne, el) {
   if (ne === 'zip') {
     const f = secilenZip?.isim === p.isim ? secilenZip.dosya : null; if (!f) return bildir(L('Önce .zip dosyasını seç', 'Choose a .zip file first'));
     if (zipYukleniyor) return;
-    // fetch gives no upload progress; XMLHttpRequest is used to show a percentage
     zipYukleniyor = true;
+    const hazir = SITE_UCRETI_ACIK ? await siteUcretiHazir(p).catch(() => false) : true;
+    if (!hazir) { zipYukleniyor = false; return; }
+    // fetch gives no upload progress; XMLHttpRequest is used to show a percentage
     const cubuk = (oran, yazi) => { const el = $('zipIlerleme'); if (!el) return; el.hidden = false; el.querySelector('i').style.width = Math.round(oran * 100) + '%'; el.querySelector('span').textContent = yazi; };
     cubuk(0, L('Yükleniyor… %0', 'Uploading… 0%'));
     const sonuc = await new Promise((ok) => {
@@ -1251,7 +1285,7 @@ async function grafikAc() {
   k.hidden = false;
   k.innerHTML = `<div class="gr-bas"><b>${L('Kullanım', 'Usage')}</b><button type="button" class="gr-kapat" aria-label="${L('Kapat', 'Close')}">×</button></div><div class="gr-govde"><div class="gr-not">…</div></div>`;
   k.querySelector('.gr-kapat').onclick = () => (k.hidden = true);
-  const s = await fetch('https://signal.heylogram.tv/pigeonapi/api/stats', { signal: AbortSignal.timeout(8000) }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  const s = await fetch('https://api.heylogram.com/pigeon/api/stats', { signal: AbortSignal.timeout(8000) }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
   const govde = k.querySelector('.gr-govde'); if (!govde || k.hidden) return;
   const gercek = (petekler || []).filter((p) => !p.ornek && p.zaman);
   const odemeli = Array.isArray(s?.weeks) && s.weeks.length > 0;   // payments and gifts come only from Pigeon

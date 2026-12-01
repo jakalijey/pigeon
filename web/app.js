@@ -139,12 +139,12 @@ keyboardCheck();
 if (window.nimiq || window.nimiqPay || window.ReactNativeWebView) markPay();
 
 const LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
-const API = LOCAL ? '' : 'https://signal.heylogram.tv/pigeonapi';
+const API = LOCAL ? '' : 'https://api.heylogram.com/pigeon';
 const SITE = 'https://pigeon.heylogram.com';
 const HIVE_SITE = 'https://hive.heylogram.com';
 // Profile: the display name and short line a name's owner signed in Hive (settings "profil.ad" and "tanitim").
 // Shown small, under the .nim name and never instead of it: a display name can say anything, the ring cannot.
-const HIVE_API = 'https://signal.heylogram.tv/kovanapi';
+const HIVE_API = 'https://api.heylogram.com/hive';
 const profiles = new Map();
 function profileOf(name) {
   const n = String(name || '').split('.')[0];
@@ -164,7 +164,7 @@ const ARROW = () => ICON('<path d="M9 6l6 6-6 6"/>');
 // It always leads to the cell in Hive; a live site is a link under it (for the pigeon name that site is this very app)
 let hiveList = null;
 async function hiveCell(name) {
-  if (!hiveList) { try { const r = await fetch('https://signal.heylogram.tv/kovanapi/api/hive'); hiveList = (await r.json()).petekler || []; } catch { return undefined; } }
+  if (!hiveList) { try { const r = await fetch('https://api.heylogram.com/hive/api/hive'); hiveList = (await r.json()).petekler || []; } catch { return undefined; } }
   return hiveList.find((p) => p.isim === name);
 }
 function hiveCard(name, cell) {

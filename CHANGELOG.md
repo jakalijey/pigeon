@@ -4,6 +4,13 @@ What changed in Pigeon, newest first. The app at <https://pigeon.heylogram.com> 
 
 Versions: the app and its server are numbered here (0.x while the name rules can still grow). The SDK has its own number on npm as [`pigeon-nim`](https://www.npmjs.com/package/pigeon-nim); a release that changes it says so.
 
+## 0.13.0 (1 December 2026): Prices on chain, Hive upload fee, one address
+
+- **Name prices, announced on chain.** The registry announced its first price table on 1 December 2026, set by the NIM price of that day: 5 or more letters 6,021 NIM (about 1 USD), 4 letters 18,062 (3 USD), 3 letters 30,104 (5 USD), 2 letters 48,167 (8 USD), 1 letter 60,208 (10 USD). Transaction `a4f0c9113661b68248c2227e644664831602e4268b22f5efedbf0207a7bdef11`. Only the registry's own account can announce a table (a vault cannot pose as the registry, a note from anyone else is ignored); it applies from the next block on, and a name registered earlier keeps the price it was registered under. When the NIM price moves a lot, a new table is announced the same way.
+- **Upload fee in Hive.** Uploading a built site to Hive's server now costs a one-time 10 USD in NIM per name (60,208 NIM at the 1 December rate). The panel shows the amount before you pay; the payment goes wallet to wallet to Hive's vault (the registry address) with a memo that ties it to the name, and the upload goes on once Hive sees it on chain. One payment per name, never again. Linking a site on your own server stays free, and names that had a site before 1 December 2026 never pay. `GET /api/site-ucreti/<name>` (owner's session) tells whether it is due; `PUT /api/yukle/<name>` answers `402 site_ucreti` with what to pay.
+- **One address.** Pigeon, Hive and their bee counter now talk to `api.heylogram.com` (`/pigeon`, `/hive`). The old `signal.heylogram.tv/pigeonapi` and `/kovanapi` addresses still answer, so pages with the old counter line keep counting.
+- **Server.** Pigeon: `parsePrices` and the price table in `analyze` (`rules.mjs`); `/api/registry` and a free name's price follow the latest table (6 more tests). Hive: the upload fee, set on the server with `SITE_UCRETI_NIM`, `SITE_UCRET_ADRES`, `SITE_UCRETI_USD` and `SITE_UCRET_BASLANGIC`; without them there is no fee. Both servers were redeployed.
+
 ## 0.12.2 (30 November 2026): Active bees, earnings, best-selling products and tips for every owner
 
 The Bees tab of your cell now has six parts. What each one counts, one by one:

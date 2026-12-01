@@ -11,6 +11,7 @@ You are writing an app that lives in a Hive cell (a .nim name on the Nimiq chain
 - A static site: upload a .zip (index.html at the root or in one folder). It is served at https://api.heylogram.com/hive/s/<name>/ and can get its own domain. No server code runs on Hive.
 - HiveDB: a document database per name (collections → documents → fields), with read/write rules and server-checked field rules.
 - Signed settings: key/value pairs the owner signs with their wallet. Anyone can read and verify them.
+- Uploading a built site to Hive's server costs a one-time fee per name: 10 USD in NIM, the amount shown before you pay, paid wallet to wallet to Hive's vault. Linking a site on your own server is free, and a name that had a site before 1 December 2026 never pays. `GET /api/site-ucreti/<name>` with the owner's session tells whether it is due; `PUT /api/yukle/<name>` answers `402 site_ucreti` with the address, amount and memo to pay.
 - Sales: the owner lists products; buyers pay the owner's wallet directly; Hive marks orders paid when it sees the payment on chain.
 - Tips, a QR shop till ("Get paid") and sub-names (player.<name>.nim) from Pigeon.
 

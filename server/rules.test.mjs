@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { buildTable, parseNote, priceOf, isValidName, paymentsFor, parseGift, parseRedeem, giftHash, giftStatus, giftOpen, GIFT_MIN_LEN, parseSub, isValidFullName, parseSubToggle, subsOpen, weeklyUsage, weekStart } from './rules.mjs';
+import { buildTable, parseNote, priceOf, isValidName, paymentsFor, parseGift, parseRedeem, giftHash, giftStatus, giftOpen, GIFT_MIN_LEN, parseSub, isValidFullName, parseSubToggle, subsOpen, analyze, parsePrices, weeklyUsage, weekStart } from './rules.mjs';
 
 const REG = 'NQ31 7GP4 BBVA MCYB D6DG JU0N E1YH RFQ2 G5DB';
 const PRICES = [[1, 100000e5], [2, 1000e5], [3, 500e5], [4, 200e5], [5, 50e5]];
@@ -294,6 +294,60 @@ t('display name: a sub-name can be chosen, also one given by someone else, but o
   assert.equal(buildTable([top, give, pick({ sender: G })], opts).primary.get(G2), 'lale.sunset');
   assert.equal(buildTable([top, give, pick({})], opts).primary.get(P), 'sunset', 'the parent owner cannot choose a name that belongs to another');
   assert.equal(buildTable([top, give, pick({})], opts).names.size, 2);
+});
+
+// --- fiyat duyurusu (price table on chain)
+const NEW = 'fiyat:39400,31500,19700,11800,3940';
+const ann = (o) => camp({ note: NEW, ...o });
+
+t('prices: note parsing', () => {
+  assert.deepEqual(parsePrices(hex(NEW)), [[1, 39400e5], [2, 31500e5], [3, 19700e5], [4, 11800e5], [5, 3940e5]]);
+  assert.equal(parsePrices(hex('fiyat:1,2,3,4')), null);
+  assert.equal(parsePrices(hex('fiyat:0,2,3,4,5')), null);
+  assert.equal(parsePrices(hex('fiyat:1,2,3,4,5,6')), null);
+  assert.equal(parsePrices(hex('fiyat:1.5,2,3,4,5')), null);
+});
+
+t('prices: names registered before the announcement stay, later ones pay the new price', () => {
+  const txs = [
+    tx({ note: 'nim:kiraz', value: 50e5, blockHeight: 90, transactionHash: 'a1' }),
+    ann({ blockHeight: 100, transactionHash: 'g1' }),
+    tx({ note: 'nim:kahve', value: 50e5, blockHeight: 101, transactionHash: 'a2' }),
+    tx({ note: 'nim:deniz', value: 3940e5, blockHeight: 102, transactionHash: 'a3' }),
+  ];
+  const { names } = buildTable(txs, opts);
+  assert.ok(names.has('kiraz')); assert.ok(!names.has('kahve')); assert.ok(names.has('deniz'));
+  assert.deepEqual(analyze(txs, opts).prices, parsePrices(hex(NEW)));
+});
+
+t('prices: a registration in the same block as the announcement pays the old price', () => {
+  const txs = [ann({ blockHeight: 100, transactionHash: '00' }), tx({ note: 'nim:kiraz', value: 50e5, blockHeight: 100, transactionHash: 'ff' })];
+  assert.ok(buildTable(txs, opts).names.has('kiraz'));
+});
+
+t("prices: only the registry's own plain account can announce", () => {
+  const tries = [
+    { ...ann({ blockHeight: 100 }), sender: 'NQ00 CCCC' },
+    { ...ann({ blockHeight: 100 }), senderType: 'htlc' },
+    { ...ann({ blockHeight: 100 }), payer: 'NQ00 VAULT' },
+    tx({ note: NEW, value: 1, blockHeight: 100, transactionHash: 'x1' }),
+  ];
+  for (const a of tries) {
+    const txs = [a, tx({ note: 'nim:kahve', value: 50e5, blockHeight: 101, transactionHash: 'a2' })];
+    assert.ok(buildTable(txs, opts).names.has('kahve'));
+    assert.deepEqual(analyze(txs, opts).prices, PRICES);
+  }
+});
+
+t('prices: the configured table holds until the first announcement', () => {
+  assert.deepEqual(analyze([tx({ note: 'nim:kiraz', value: 50e5 })], opts).prices, PRICES);
+});
+
+t('prices: a later announcement replaces an earlier one; a wrong gift code pays the price in force', () => {
+  const txs = [ann({ blockHeight: 100, transactionHash: 'g1' }), camp({ note: 'fiyat:100000,1000,500,200,60', blockHeight: 110, transactionHash: 'g2' }),
+    tx({ note: 'nim:kahve:WRONG1', value: 60e5, blockHeight: 120, transactionHash: 'a5' })];
+  assert.ok(buildTable(txs, opts).names.has('kahve'));
+  assert.equal(priceOf('kahve', analyze(txs, opts).prices), 60e5);
 });
 
 // ---- usage per week (the chart in the hive window)

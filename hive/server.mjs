@@ -240,6 +240,41 @@ async function siparisYokla() {   // runs one round at a time; asks about each p
   } finally { yoklaniyor = false; }
 }
 setInterval(() => siparisYokla().catch(() => {}), 20000);
+// --- SITE FEE: uploading a built site to Hive's server costs SITE_UCRETI_NIM, paid once per name (planned on 11 November 2026, on since 1 December 2026).
+// Linking a site on your own server stays free, and a name that had a site before SITE_UCRET_BASLANGIC never pays.
+// Without SITE_UCRETI_NIM and SITE_UCRET_ADRES there is no fee. Payment = a Pigeon request to SITE_UCRET_ADRES, matched on chain like orders.
+const SITE_UCRETI = Math.round(Number(process.env.SITE_UCRETI_NIM || 0) * LUNA);
+const SITE_UCRET_ADRES = String(process.env.SITE_UCRET_ADRES || '').replace(/\s/g, '').toUpperCase();
+const SITE_UCRET_USD = Number(process.env.SITE_UCRETI_USD || 0) || null;
+const SITE_UCRET_BASLANGIC = Number(process.env.SITE_UCRET_BASLANGIC || 0) || Date.UTC(2026, 11, 1);
+const siteUcretiVar = () => SITE_UCRETI > 0 && /^NQ[0-9]{2}[0-9A-Z]{32}$/.test(SITE_UCRET_ADRES);
+function siteUcretsiz(n) {
+  if (!siteUcretiVar() || veri.siteUcret?.[n]?.durum === 'odendi') return true;
+  const s = veri.siteler[n];
+  if (s && s.yayin < SITE_UCRET_BASLANGIC) { (veri.siteUcret ||= {})[n] = { durum: 'odendi', eski: true, zaman: Date.now() }; kirli = true; return true; }
+  return false;
+}
+// one request per name, kept until it is paid (a late payment still counts); a new one only if the fee or the address changed
+async function siteUcretIstegi(n) {
+  const k = veri.siteUcret?.[n];
+  if (k?.durum === 'bekliyor' && k.value === SITE_UCRETI && kompakt(k.to) === SITE_UCRET_ADRES) return k;
+  const r = await fetch(PIGEON + '/api/request', { method: 'POST', headers: { 'content-type': 'application/json' }, signal: AbortSignal.timeout(8000),
+    body: JSON.stringify({ to: SITE_UCRET_ADRES, value: SITE_UCRETI, note: ('site ' + n).slice(0, 50) }) }).then((x) => x.ok ? x.json() : null).catch(() => null);
+  if (!r?.id || !/^[0-9a-f]{8}$/.test(r.id) || kompakt(r.to) !== SITE_UCRET_ADRES || Number(r.value) !== SITE_UCRETI) return null;
+  (veri.siteUcret ||= {})[n] = { durum: 'bekliyor', id: r.id, to: kompakt(r.to), value: r.value, memo: r.memo, zaman: Date.now() }; kirli = true;
+  return veri.siteUcret[n];
+}
+async function siteUcretYokla(n) {   // same checks as orders: id, recipient and amount must match Pigeon's answer
+  const k = veri.siteUcret?.[n];
+  if (k?.durum !== 'bekliyor') return k || null;
+  const r = await siparisSor(k);
+  if (r?.status === 'paid' && veri.siteUcret[n]?.durum === 'bekliyor') {
+    veri.siteUcret[n] = { ...k, durum: 'odendi', odeme: (r.payments || []).slice(0, 3).map((x) => ({ hash: x.hash, from: x.from, tutar: x.value })) }; kirli = true;
+  }
+  return veri.siteUcret[n];
+}
+const siteUcretGor = (k) => ({ gerekli: true, durum: k?.durum || 'yok', tutar: k?.value ?? SITE_UCRETI, usd: SITE_UCRET_USD, adres: k?.to || SITE_UCRET_ADRES, memo: k?.memo || null, istek: k?.id || null });
+
 const siparisHiz = new Map();   // at most 20 orders per IP per hour (makes it harder to flood the queue with free wallets)
 function siparisHizAsimi(req) {
   const ip = String(req.headers['x-real-ip'] || req.socket.remoteAddress || ''), simdi = Date.now();
@@ -813,9 +848,24 @@ const sunucu = createServer(async (req, res) => {
       }
     }
 
+    // --- site fee (owner): GET → { gerekli:false } or what to pay; POST → opens (or returns) the payment request with its memo
+    if ((m = p.match(/^\/api\/site-ucreti\/([a-z0-9-]{1,32})$/)) && (req.method === 'GET' || req.method === 'POST')) {
+      const n = m[1]; if (!bilinen(n)) return gonder(res, 404, { hata: 'isim yok' }); if (!yetkili(req, n)) return gonder(res, 401, { hata: 'giris_gerekli' });
+      if (siteUcretsiz(n)) return gonder(res, 200, { gerekli: false });
+      const k = await siteUcretYokla(n);
+      if (k?.durum === 'odendi') return gonder(res, 200, { gerekli: false, durum: 'odendi' });
+      if (req.method === 'GET') return gonder(res, 200, siteUcretGor(k));
+      const yeni = await siteUcretIstegi(n);
+      return yeni ? gonder(res, 200, siteUcretGor(yeni)) : gonder(res, 502, { hata: 'odeme_istegi_acilamadi' });
+    }
     // --- upload a built site: .zip (index.html at the root or in a single folder). No code is RUN on the server, files are only served.
     if ((m = p.match(/^\/api\/yukle\/([a-z0-9-]{1,32})$/)) && req.method === 'PUT') {
       const n = m[1]; if (!yetkili(req, n)) return gonder(res, 401, { hata: 'giris_gerekli' });
+      // the fee is checked before the body is read: 402 with what to pay (the panel asks /api/site-ucreti first)
+      if (!siteUcretsiz(n) && (await siteUcretYokla(n))?.durum !== 'odendi') {
+        const k = await siteUcretIstegi(n);
+        return k ? gonder(res, 402, { hata: 'site_ucreti', ...siteUcretGor(k) }) : gonder(res, 502, { hata: 'odeme_istegi_acilamadi' });
+      }
       const parca = []; let boy = 0;
       for await (const c of req) { boy += c.length; if (boy > 20 * 1024 * 1024) return gonder(res, 413, { hata: 'en_cok_20mb' }); parca.push(c); }
       let dosyalar; try { dosyalar = zipAc(Buffer.concat(parca)); } catch (e) { return gonder(res, 400, { hata: String(e.message) }); }

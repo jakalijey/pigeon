@@ -79,11 +79,12 @@ export async function createRegistry({ chain, registry, prices, cacheFile, log =
     if (!isValidName(name)) return { name, invalid: true };
     if (RESERVED.has(name)) return { name, reserved: true };
     const r = table.names.get(name);
-    return r ? { name, address: r.owner, since: r.time, height: r.height, tx: r.hash, index: top.indexOf(name) + 1, subsOpen: meta.openSubs.has(name) } : { name, free: true, price: priceOf(name, prices) };
+    return r ? { name, address: r.owner, since: r.time, height: r.height, tx: r.hash, index: top.indexOf(name) + 1, subsOpen: meta.openSubs.has(name) } : { name, free: true, price: priceOf(name, meta.prices || prices) };
   }
   const reverse = (address) => state.table.primary.get(compact(address)) || null;
   const namesOf = (address) => { const a = compact(address), out = []; for (const r of state.table.names.values()) if (r.owner === a) out.push(r.name); return out; };
-  const info = () => ({ open: true, registry, prices, names: state.table.names.size });
+  // prices: the table for a registration now (the latest one the registry announced on chain, else the configured one)
+  const info = () => ({ open: true, registry, prices: state.meta.prices || prices, names: state.table.names.size });
   // The hive map shows parent names only, in order; sub-names are users of their parent (subs = unique sub-name owners)
   const subsOf = (parent) => (state.subs.get(parent) || []).map((r) => ({ name: r.name, address: r.owner, height: r.height, time: r.time }));
   const list = () => state.top.map((name, i) => { const r = state.table.names.get(name); return { name, address: r.owner, height: r.height, time: r.time, gift: !!r.gift, index: i + 1, subs: [...new Set((state.subs.get(name) || []).map((x) => x.owner))].slice(0, 10000) }; });
