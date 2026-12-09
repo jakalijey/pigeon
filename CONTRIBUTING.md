@@ -29,7 +29,7 @@ Run them before you send a change; GitHub runs the same ones on every push and p
 (cd web && npm run build)  # the app bundles without errors
 ```
 
-Hive has its own tests against a local server in demo mode; see [hive/README.md](hive/README.md#tests). GitHub runs `test-db.mjs` and `test-giris.mjs`.
+Hive has its own tests against a local server in demo mode; see [hive/README.md](hive/README.md#tests). GitHub runs `test-db.mjs`, `test-giris.mjs` and `test-devir.mjs`.
 
 Add a test when you change a rule or the SDK. No test needs a real wallet or real money.
 
@@ -37,8 +37,9 @@ Add a test when you change a rule or the SDK. No test needs a real wallet or rea
 
 - **No framework.** The web app is plain HTML, CSS and JavaScript; the SDK has no dependencies. Please keep it that way.
 - **The SDK has two copies.** `sdk/nim.js` and `sdk/hive-db.js` are the same files Hive serves from `hive/`. Change both; the SDK test fails when they differ.
-- **Note words stay as they are.** `nim:`, `alt:`, `altac:`, `altkapa:`, `ana:`, `hediye:` and `ode:` are already on chain; new behaviour gets a new word, never a new meaning for an old one.
-- **Money and names.** Never send a payment or a registry note to an address that came from a server answer without checking it. The registry address is fixed in `nim.js` for this reason.
+- **Note words stay as they are.** `nim:`, `alt:`, `altac:`, `altkapa:`, `ana:`, `hediye:`, `fiyat:`, `ode:`, `sat:`, `satma:`, `ver:`, `vazgec:` and `al:` are already on chain; new behaviour gets a new word, never a new meaning for an old one.
+- **Money and names.** Never send a payment or a registry note to an address that came from a server answer without checking it. The registry address is fixed in `nim.js`, in the Pigeon app (`web/app.js`) and in the Hive page (`hive/uygulama.js`) for this reason.
+- **Whose word counts.** A note that speaks for an owner counts only with that wallet's own signature (`ownerSigned` in `server/rules.mjs`). A new owner note must use the same check.
 - **Plain English** in the README, docs and messages the user sees.
 
 ## Pull requests

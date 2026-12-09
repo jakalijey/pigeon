@@ -436,6 +436,9 @@ async function copy(s) {
   toast(T.copied);
 }
 
+// The registry address is fixed here: a payment or a registry note never goes to an address that only a server answer named.
+const REGISTRY = 'NQ38 H97B FAXR KR9J M2ES UPT0 LDA4 RLUE 0YNK';
+const regTo = (reg) => { if (LOCAL) return reg.registry; if (compact(reg?.registry) !== compact(REGISTRY)) throw new Error('registry address mismatch'); return REGISTRY; };
 const OPEN_URL = 'https://nimpay.app/miniapps/open/pigeon.heylogram.com';
 const STORES = [['Google Play', 'https://play.google.com/store/apps/details?id=com.nimiq.pay'], ['App Store', 'https://apps.apple.com/app/nimiq-pay/id6471844738']];
 function connectCard() {
@@ -778,7 +781,7 @@ ${me.name && !me.name.includes('.') ? `<details class="gift sub"><summary>${esc(
     document.querySelectorAll('#pickList [data-pick]').forEach((b) => { b.onclick = async () => {
       const n = b.dataset.pick;
       document.querySelectorAll('#pickList [data-pick]').forEach((x) => { x.disabled = true; });
-      try { await wallet.send(reg.registry, 1, 'ana:' + n); } catch (e) { walletError(e); pickDraw(d); return; }
+      try { await wallet.send(regTo(reg), 1, 'ana:' + n); } catch (e) { walletError(e); pickDraw(d); return; }
       toast(T.pickSent);
       for (let i = 0; i < 30; i++) {
         await new Promise((r) => setTimeout(r, 4000));
@@ -824,7 +827,7 @@ ${me.name && !me.name.includes('.') ? `<details class="gift sub"><summary>${esc(
     $('#sbOpen').onclick = async () => {
       if (acik === null) return;
       $('#sbOpen').disabled = true;
-      try { await wallet.send(reg.registry, 1, (acik ? 'altkapa:' : 'altac:') + parent); toast(T.subOpenSent); setTimeout(openShow, 8000); }
+      try { await wallet.send(regTo(reg), 1, (acik ? 'altkapa:' : 'altac:') + parent); toast(T.subOpenSent); setTimeout(openShow, 8000); }
       catch (e) { walletError(e); $('#sbOpen').disabled = false; }
     };
     $('#sbGo').onclick = async () => {
@@ -832,7 +835,7 @@ ${me.name && !me.name.includes('.') ? `<details class="gift sub"><summary>${esc(
       const note = `alt:${sbState.name}:${sbState.to}`;
       if (new TextEncoder().encode(note).length > 64) { toast(T.subLong); return; }
       $('#sbGo').disabled = true;
-      try { await wallet.send(reg.registry, 1, note); toast(T.subDone(sbState.name + '.nim')); setTimeout(listSubs, 8000); }
+      try { await wallet.send(regTo(reg), 1, note); toast(T.subDone(sbState.name + '.nim')); setTimeout(listSubs, 8000); }
       catch (e) { walletError(e); $('#sbGo').disabled = false; }
     };
   }
@@ -861,7 +864,7 @@ ${me.name && !me.name.includes('.') ? `<details class="gift sub"><summary>${esc(
     const name = state?.name; if (!name || !state.free) return;
     const b = $('#go'); b.disabled = true; b.textContent = T.sending;
     const code = giftOn() ? $('#hk').value.trim() : null;
-    try { await wallet.send(reg.registry, code ? 1 : state.price, code ? `nim:${name}:${code}` : 'nim:' + name); }
+    try { await wallet.send(regTo(reg), code ? 1 : state.price, code ? `nim:${name}:${code}` : 'nim:' + name); }
     catch (e) { walletError(e); b.disabled = false; goLabel(); return; }
     b.textContent = T.engraving;
     const until = Date.now() + 120000;
@@ -926,13 +929,13 @@ ${withSite ? `<p class="hint sellsite">${esc(T.sellSite)} <a href="${HIVE_SITE}/
     goBtn.onclick = async () => {
       const p = price(); if (!p) return;
       goBtn.disabled = true; if (down) down.disabled = true; pr.disabled = true;
-      try { await wallet.send(reg.registry, 1, `sat:${name}:${p}`); } catch (e) { walletError(e); return draw(); }
+      try { await wallet.send(regTo(reg), 1, `sat:${name}:${p}`); } catch (e) { walletError(e); return draw(); }
       toast(T.sellSent);
       wait((s) => s && s.price === p * 1e5, T.sellDone(name + '.nim'));
     };
     if (down) down.onclick = async () => {
       goBtn.disabled = true; down.disabled = true; pr.disabled = true;
-      try { await wallet.send(reg.registry, 1, 'satma:' + name); } catch (e) { walletError(e); return draw(); }
+      try { await wallet.send(regTo(reg), 1, 'satma:' + name); } catch (e) { walletError(e); return draw(); }
       toast(T.sellSent);
       wait((s) => !s, T.sellDownDone(name + '.nim'));
     };
@@ -1011,7 +1014,7 @@ ${cell && cell.site ? `<p class="hint sellsoon">${esc(T.giveSite)}</p>` : ''}`}<
     const back = $('#back');
     if (back) back.onclick = async () => {
       back.disabled = true;
-      try { await wallet.send(reg.registry, 1, 'vazgec:' + name); } catch (e) { walletError(e); return draw(); }
+      try { await wallet.send(regTo(reg), 1, 'vazgec:' + name); } catch (e) { walletError(e); return draw(); }
       toast(T.sellSent); poll((o) => !o, T.giveBackDone(name + '.nim'));
     };
     const to = $('#to'), goBtn = $('#go');
@@ -1038,7 +1041,7 @@ ${cell && cell.site ? `<p class="hint sellsoon">${esc(T.giveSite)}</p>` : ''}`}<
       const code = recipientCode(who.address); if (!code) return;
       goBtn.disabled = true; to.disabled = true;
       const target = compact(who.address);
-      try { await wallet.send(reg.registry, 1, `ver:${name}:${code}`); } catch (e) { walletError(e); return draw(); }
+      try { await wallet.send(regTo(reg), 1, `ver:${name}:${code}`); } catch (e) { walletError(e); return draw(); }
       toast(T.sellSent); poll((o) => o && compact(o.to) === target, T.giveDone(name + '.nim'));
     };
   };
@@ -1056,7 +1059,7 @@ ${tr.incoming.length ? tr.incoming.map((o, i) => `<div class="mkrow">${idn(o.fro
     app().querySelectorAll('[data-i]').forEach((b) => b.onclick = async () => {
       const o = tr.incoming[b.dataset.i];
       app().querySelectorAll('[data-i]').forEach((x) => { x.disabled = true; });
-      try { await wallet.send(reg.registry, 1, 'al:' + o.name); } catch (e) { walletError(e); return draw(); }
+      try { await wallet.send(regTo(reg), 1, 'al:' + o.name); } catch (e) { walletError(e); return draw(); }
       toast(T.sellSent);
       for (let i = 0; i < 30; i++) {
         await new Promise((r) => setTimeout(r, 4000));

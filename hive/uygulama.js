@@ -1389,6 +1389,7 @@ function satisKart(p) {
 }
 
 var satAkis = null, defterAdres = null;   // the owner's answers on the Sell tab, kept while they move between steps
+const DEFTER_SABIT = 'NQ38 H97B FAXR KR9J M2ES UPT0 LDA4 RLUE 0YNK';   // fixed: see satDefterNotu
 function satAkisAl(p) { return satAkis && satAkis.isim === p.isim ? satAkis : (satAkis = { isim: p.isim, site: null, veri: null, sunucu: null, duzenle: false, yazi: '', fiyat: '' }); }
 function satHtml(d) {
   const p = d.p, s = p.satis, f = satAkisAl(p);
@@ -1436,9 +1437,10 @@ function satHtml(d) {
 function satOku() { if (!satAkis) return; const y = $('satYazi'), f = $('satFiyat'); if (y) satAkis.yazi = y.value; if (f) satAkis.fiyat = f.value; }
 async function satDefterNotu(not) {
   const c = await cuzdan(); if (!c?.sendBasicTransactionWithData) { bildir(L('Cüzdan yok: Nimiq Pay ya da Heylogram Wallet ile aç', 'No wallet: open in Nimiq Pay or with Heylogram Wallet')); return false; }
-  if (!defterAdres) { bildir(L('Defter adresi okunamadı; biraz sonra tekrar dene.', 'The registry address could not be read; try again in a moment.')); return false; }
+  // the registry address is fixed in the page: a note never goes to an address that only a server answer named
+  if (!defterAdres || defterAdres.replace(/\s/g, '') !== DEFTER_SABIT.replace(/\s/g, '')) { bildir(L('Defter adresi doğrulanamadı; not gönderilmedi.', 'The registry address could not be verified; nothing was sent.')); return false; }
   try {
-    const r = await c.sendBasicTransactionWithData({ recipient: defterAdres, value: 1, fee: 0, data: not });
+    const r = await c.sendBasicTransactionWithData({ recipient: DEFTER_SABIT, value: 1, fee: 0, data: not });
     if (r?.error) throw new Error(r.error.message || 'reddedildi');
     return true;
   } catch (e) {
