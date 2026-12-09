@@ -355,3 +355,28 @@ html.typing #app{padding-bottom:96px}
 /* profile from Hive: display name and short line, always under the .nim name */
 .prof{display:flex;flex-direction:column;align-items:center;gap:1px;margin-top:6px;text-align:center}.prof b{font-size:14px}.prof small{font-size:12px;color:var(--muted);max-width:32ch}
 #check .prof{width:100%}
+/* names for sale: the sixth stamp turns red under the finger and stays red while a name is listed; the shelf of listed names */
+.stamps.alti{grid-template-columns:repeat(6,minmax(0,1fr));gap:5px}.stamps.alti .stamp{font-size:min(10.5px,2.6vw);padding:3px 1px}.stamps.alti .stamp svg{width:min(26px,6.2vw);height:min(26px,6.2vw)}
+.stamp.sell{transition:background .15s,color .15s}
+.stamp.sell:hover,.stamp.sell:active,.stamp.sell.on{background:#DC2626;color:#fff}
+button.link.mklink{margin-top:12px;color:#DC2626}
+.sellpick{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.sellpick button{position:relative;border:0;border-radius:999px;padding:9px 14px;font:800 14px var(--font);background:color-mix(in srgb,var(--paper) 70%,transparent);color:var(--ink);cursor:pointer}
+.sellpick button small{color:var(--muted);font-weight:700}.sellpick button.on{background:var(--paper);box-shadow:0 0 0 2px var(--orange) inset}
+.sellpick button i{position:absolute;top:-2px;right:-2px;width:11px;height:11px;border-radius:50%;background:#DC2626;border:2px solid var(--paper)}
+.sellbox{display:flex;flex-direction:column;gap:10px}.sellbox.listed{box-shadow:0 0 0 2px #DC2626 inset,0 14px 30px -22px rgba(31,35,72,.6)}.sellbox.listed .me small{color:#DC2626;font-family:var(--font);font-weight:800}
+.sellbox .namebox{background:var(--paper2)}.selllab{font:800 11px var(--font);letter-spacing:.1em;color:var(--muted);margin-top:6px}
+.sellsite a{color:var(--orangeD);font-weight:700}.sellsoon{padding:10px 12px;border-radius:14px;background:color-mix(in srgb,var(--paper) 60%,transparent)}
+.btn.sale{background:#DC2626;color:#fff}.btn.sale:disabled{opacity:.45}
+.mktabs{display:flex;gap:8px;margin:44px 0 4px}.mktabs button{flex:1;border:0;border-radius:999px;min-height:46px;font:800 14px var(--font);background:color-mix(in srgb,var(--paper) 55%,transparent);color:var(--ink);cursor:pointer}.mktabs button.on{background:var(--paper);box-shadow:0 0 0 2px #DC2626 inset}
+.mkrow{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:18px;background:var(--paper);margin-top:8px}
+.mkrow .idn{flex:none}.mkn{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.mkn b{font:800 16px var(--font);word-break:break-all}.mkn b em{font-style:normal;color:var(--orange)}
+.mkn small{color:var(--muted);font-size:12.5px;line-height:1.35}.mkn small a{color:var(--orangeD);font-weight:700;text-decoration:none}
+.mkp{text-align:right;white-space:nowrap}.mkp b{display:block;font:800 19px var(--font);color:#DC2626}.mkp small{color:var(--muted);font-weight:700;font-size:11px}
+/* a name moves: the offer and accept screens */
+.givebox{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:16px;background:var(--paper2)}.givebox .idn{flex:none}.givebox span{min-width:0;display:flex;flex-direction:column;gap:2px}
+.givebox b{font:800 16px var(--font);word-break:break-all}.givebox small{color:var(--muted);font-size:12px;word-break:break-all}.givebox small.mono{font-family:var(--mono)}
+.givein{font-size:18px}.givein input{text-align:left}
+button.hivecard{width:100%;font:inherit;text-align:left;cursor:pointer;color:inherit}.takecard .hx{background:#DC2626}
+.mkrow:has(.takebtn){flex-wrap:wrap}.mkrow .takebtn{flex:1 1 100%;min-height:44px;font-size:15px}
+button.link#togive{margin-left:16px}

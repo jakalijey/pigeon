@@ -43,15 +43,27 @@ const log = (...a) => console.log(new Date().toISOString(), ...a);
 
 // any address can be asked for: at most TX_MAX of its newest transactions are read
 const TX_MAX = Number(process.env.TX_MAX) || 5000;
+// A9 (04.12.2026): the cache key used the caller's exact `since`, so since=1,2,3,... filled memory with copies of the same
+// history (up to TX_MAX each) until the container died. Now `since` is rounded down to a 1-hour block bucket for the key
+// and the exact value is applied as a filter; the whole cache also holds at most CACHE_TX_MAX transactions.
 const cache = new Map();
+const SINCE_KOVA = 3600, CACHE_TX_MAX = Number(process.env.CACHE_TX_MAX) || 200000;
+let cacheTx = 0;
 async function historyOf(address, since, ttl = 5000) {
-  const key = address + ':' + since;
-  const hit = cache.get(key);
-  if (hit && Date.now() - hit.at < ttl) return hit.txs;
-  const txs = await chain.history(address, since, TX_MAX);
-  cache.set(key, { at: Date.now(), txs });
-  if (cache.size > 2000) cache.delete(cache.keys().next().value);
-  return txs;
+  const kova = Math.floor(Math.max(0, since) / SINCE_KOVA) * SINCE_KOVA;
+  const key = address + ':' + kova;
+  let hit = cache.get(key);
+  if (!(hit && Date.now() - hit.at < ttl)) {
+    const txs = await chain.history(address, kova, TX_MAX);
+    const eski = cache.get(key);
+    if (eski) { cacheTx -= eski.txs.length; cache.delete(key); }
+    hit = { at: Date.now(), txs };
+    cache.set(key, hit); cacheTx += txs.length;
+    while ((cache.size > 2000 || cacheTx > CACHE_TX_MAX) && cache.size > 1) {
+      const [k, v] = cache.entries().next().value; cache.delete(k); cacheTx -= v.txs.length;
+    }
+  }
+  return kova === since ? hit.txs : hit.txs.filter((t) => (t.blockHeight ?? Infinity) >= since);
 }
 
 const nameOf = (address) => registry?.reverse(address) || null;
@@ -139,6 +151,14 @@ http.createServer(async (req, res) => {
       if (p === '/api/registry') return send(res, 200, { ...registry.info(), registry: registry.open ? pretty(cfg.registry) : null, head: await chain.head() });
       if (p === '/api/names') return send(res, 200, registry.list().map((r) => ({ ...r, address: pretty(r.address), subs: r.subs.map(pretty) })));
 
+      // names their owners put up for sale ("sat:<name>:<price>" on chain); price in luna, the listing ends at `until`
+      if (p === '/api/sales') return send(res, 200, (registry.forSale?.() || []).map((r) => ({ ...r, address: pretty(r.address) })));
+      // open transfer offers of a wallet: names offered TO it (it may accept from `acceptFrom` until `until`) and names it offered to others
+      if ((m = p.match(/^\/api\/transfers\/([0-9A-Za-z %]{36,80})$/)) && isAddress(compact(decodeURIComponent(m[1])))) {
+        const t = registry.transfersOf?.(compact(decodeURIComponent(m[1]))) || { incoming: [], outgoing: [] };
+        const row = (o) => ({ name: o.name, from: pretty(o.from), fromName: nameOf(o.from), to: pretty(o.to), toName: nameOf(o.to), since: o.since, acceptFrom: o.acceptFrom, until: o.until, tx: o.hash });
+        return send(res, 200, { incoming: t.incoming.map(row), outgoing: t.outgoing.map(row) });
+      }
       if (p === '/api/gift') return send(res, 200, { open: !!registry.giftActive?.() });
       if ((m = p.match(/^\/api\/subs\/([a-z0-9-]{1,32})$/))) return send(res, 200, (registry.subsOf?.(m[1]) || []).map((r) => ({ ...r, address: pretty(r.address) })));
       // gift code status: campaign open, slots left, last day (the code itself is never stored)
@@ -149,7 +169,7 @@ http.createServer(async (req, res) => {
       if ((m = p.match(/^\/api\/name\/([^/]{1,64})$/))) {
         const r = registry.lookup(decodeURIComponent(m[1]).toLowerCase().replace(/\.nim$/, ''));
         if (!r) return send(res, 200, { closed: true });
-        return send(res, 200, r.address ? { ...r, address: pretty(r.address) } : r);
+        return send(res, 200, r.address ? { ...r, address: pretty(r.address), ...(r.transfer ? { transfer: { ...r.transfer, to: pretty(r.transfer.to), toName: nameOf(r.transfer.to) } } : {}), ...(r.moved ? { moved: { ...r.moved, from: pretty(r.moved.from) } } : {}) } : r);
       }
       if ((m = p.match(/^\/api\/address\/([0-9A-Za-z %]{36,80})$/)) && isAddress(compact(decodeURIComponent(m[1])))) {
         const a = compact(decodeURIComponent(m[1]));
@@ -172,7 +192,9 @@ http.createServer(async (req, res) => {
         const txs = await historyOf(pretty(a), since, 8000);
         const ok = txs.filter((t) => compact(t.recipient) === a && t.state !== 'invalidated' && t.state !== 'expired' && t.executionResult !== false);
         const rows = await Promise.all(ok.map(async (t) => {
-          const owner = t.senderType === 'htlc' ? (await chain.creatorOf(t.sender).catch(() => null)) || compact(t.sender) : compact(t.sender);
+          // a vault payment shows its owner's name only when the owner signed the spend (Nimiq Pay: early-resolve); a redeem by the vault's recipient alone shows the vault itself
+          const kendi = t.proof?.type === 'early-resolve' || t.proof?.type === 'timeout-resolve';
+          const owner = t.senderType === 'htlc' && kendi ? (await chain.creatorOf(t.sender).catch(() => null)) || compact(t.sender) : compact(t.sender);
           return { from: pretty(owner), fromName: nameOf(owner), value: t.value, note: text(note(t), 64), hash: t.transactionHash, height: t.blockHeight, time: t.timestamp, state: t.state };
         }));
         return send(res, 200, rows);

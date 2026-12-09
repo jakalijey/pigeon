@@ -11,6 +11,11 @@ import { randomBytes } from 'node:crypto';
 
 export const SINIR = { gunlukOkuma: 50000, gunlukYazma: 20000, bayt: 50 * 1024 * 1024, belgeBayt: 1024 * 1024, koleksiyon: 100, derinlik: 20 };
 const AD = /^[a-zA-Z0-9_-]{1,64}$/;
+// 4 December 2026: the names of Object.prototype (__proto__, constructor, toString, hasOwnProperty...) cannot be a collection or document name.
+// Before, PUT /api/db/<name>/__proto__/<x> wrote into the whole process's Object.prototype (rules, fee state, a crash).
+const YASAK_AD = new Set([...Object.getOwnPropertyNames(Object.prototype), 'prototype']);
+const adGecerli = (x) => AD.test(x) && !YASAK_AD.has(x);
+const idGecerli = (id) => adGecerli(String(id).replace(/\s/g, '')) && !YASAK_AD.has(String(id));
 
 export function veritabani(kok) {
   const klasor = join(kok, 'db'); mkdirSync(klasor, { recursive: true });
@@ -64,9 +69,13 @@ export function veritabani(kok) {
   }
 
   return {
-    SINIR,
+    SINIR, adGecerli,
+    // the name changed hands without its data: hand the old owner's collections and rules back to the caller (to archive) and start empty
+    tasi(n) { const v = al(n), eski = { k: v.k, kural: v.kural }; bellek.set(n, { k: {}, kural: {}, sayac: v.sayac || {} }); kirli.add(n); return eski; },
+    oyuncuYazmaVar(n) { return Object.values(al(n).kural || {}).some((r) => r && r.yazma === 'oyuncu'); },   // does this cell use player sign-in
+    sayacBugun(n) { const v = al(n); return v.sayac.gun === bugun() ? v.sayac : { okuma: 0, yazma: 0 }; },   // light (ozet measures all the data)
     ozet(n) { const v = al(n); return { koleksiyonlar: Object.entries(v.k).map(([ad, b]) => ({ ad, belge: Object.keys(b).length, kural: kural(n, ad) })), bayt: boyut(n), sinir: SINIR, sayac: v.sayac.gun === bugun() ? v.sayac : { okuma: 0, yazma: 0 } }; },
-    kural, kuralYaz(n, k, yeni) { if (!AD.test(k)) throw hata(400, 'koleksiyon_adi');
+    kural, kuralYaz(n, k, yeni) { if (!adGecerli(k)) throw hata(400, 'koleksiyon_adi');
       // parts not sent stay as they were (choosing read/write does not delete the field rules)
       const eski = kural(n, k), r = { okuma: eski.okuma, yazma: eski.yazma };
       if ('okuma' in yeni) r.okuma = ['herkes', 'sahip'].includes(yeni.okuma) ? yeni.okuma : 'herkes';
@@ -83,15 +92,16 @@ export function veritabani(kok) {
     okumaIzni(n, k, kim) { return kural(n, k).okuma === 'herkes' || kim.sahip; },
     yazmaIzni(n, k, id, kim) { if (kim.sahip) return true; const r = kural(n, k); return r.yazma === 'oyuncu' && !!kim.oyuncu && id === kim.oyuncu; },
     say,
-    belge(n, k, id) { return al(n).k[k]?.[id] ?? null; },
+    belge(n, k, id) { if (!adGecerli(k) || !idGecerli(id)) return null; return al(n).k[k]?.[id] ?? null; },
     sorgu(n, k, { where = [], orderBy, yon = 'asc', limit = 50 } = {}) {
+      if (!adGecerli(k)) throw hata(400, 'ad');
       let liste = Object.entries(al(n).k[k] || {}).map(([id, veri]) => ({ id, veri }));
       for (const [alan, op, deger] of where) { const f = KARS[op]; if (!f) throw hata(400, 'operator'); liste = liste.filter((b) => f(alanAl(b.veri, alan), deger)); }
       if (orderBy) liste.sort((a, b) => { const x = alanAl(a.veri, orderBy), y = alanAl(b.veri, orderBy); return (x > y ? 1 : x < y ? -1 : 0) * (yon === 'desc' ? -1 : 1); });
       return liste.slice(0, Math.max(1, Math.min(500, Number(limit) || 50)));
     },
     yaz(n, k, id, veri, { birlestir = false, sahip = true } = {}) {
-      if (!AD.test(k) || !AD.test(String(id).replace(/\s/g, ''))) throw hata(400, 'ad');
+      if (!adGecerli(k) || !idGecerli(id)) throw hata(400, 'ad');
       if (veri === null || typeof veri !== 'object' || Array.isArray(veri)) throw hata(400, 'belge_nesne_olmali');
       if (!derinlikTamam(veri)) throw hata(400, 'cok_derin');
       if (Buffer.byteLength(JSON.stringify(veri)) > SINIR.belgeBayt) throw hata(413, 'belge_buyuk');
@@ -109,8 +119,8 @@ export function veritabani(kok) {
       kirli.add(n); return yeni;
     },
     ekle(n, k, veri, ayar = {}) { const id = randomBytes(10).toString('base64url'); return { id, veri: this.yaz(n, k, id, veri, ayar) }; },
-    sil(n, k, id) { const v = al(n); if (v.k[k]) { delete v.k[k][id]; if (!Object.keys(v.k[k]).length) delete v.k[k]; } kirli.add(n); },   // last write time is not deleted: delete+write cannot skip the interval
+    sil(n, k, id) { if (!adGecerli(k) || !idGecerli(id)) throw hata(400, 'ad'); const v = al(n); if (v.k[k]) { delete v.k[k][id]; if (!Object.keys(v.k[k]).length) delete v.k[k]; } kirli.add(n); },   // last write time is not deleted: delete+write cannot skip the interval
   };
 }
-function derinBirlestir(a, b) { const o = { ...a }; for (const [k, v] of Object.entries(b)) o[k] = v && typeof v === 'object' && !Array.isArray(v) && a[k] && typeof a[k] === 'object' && !Array.isArray(a[k]) ? derinBirlestir(a[k], v) : v; return o; }
+function derinBirlestir(a, b) { const o = { ...a }; for (const [k, v] of Object.entries(b)) if (k !== '__proto__') o[k] = v && typeof v === 'object' && !Array.isArray(v) && a[k] && typeof a[k] === 'object' && !Array.isArray(a[k]) ? derinBirlestir(a[k], v) : v; return o; }
 function hata(kod, mesaj) { return Object.assign(new Error(mesaj), { kod }); }

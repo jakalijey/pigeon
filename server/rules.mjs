@@ -75,6 +75,74 @@ export function parsePrimary(hex) {
 }
 export const isValidFullName = (n) => { const p = String(n).split('.'); return (p.length === 1 || p.length === 2) && p.every(isValidName); };
 
+// For sale: an owner sends "sat:<name>:<price>" (whole NIM) to put their own name up for sale, "satma:<name>" to take it down. The latest one wins.
+// A listing is a public price tag and nothing more: it moves no name and no money. It ends by itself SALE_DAYS after it was sent.
+// Only a transaction that carries the OWNER'S OWN SIGNATURE counts. From a plain wallet that is every transaction. From a vault (HTLC, what Nimiq Pay
+// pays from) it is one the vault's sender signed: "early-resolve" (both parties sign) or "timeout-resolve" (the sender signs). A "regular-transfer" is
+// signed by the vault's RECIPIENT alone (a swap partner redeeming with the secret), so it never speaks for the owner here.
+export const SALE_DAYS = 30;
+export const SALE_MS = SALE_DAYS * 864e5;
+export const SALE_MAX_NIM = 999999999;
+export function parseSale(hex) {
+  const m = /^sat:([a-z0-9-]{1,32}(?:\.[a-z0-9-]{1,32})?):([1-9][0-9]{0,8})$/.exec(text(hex));
+  return m && isValidFullName(m[1]) ? { name: m[1], price: Number(m[2]) * 1e5 } : null;
+}
+export function parseUnsale(hex) {
+  const m = /^satma:([a-z0-9-]{1,32}(?:\.[a-z0-9-]{1,32})?)$/.exec(text(hex));
+  return m && isValidFullName(m[1]) ? m[1] : null;
+}
+const ownerSigned = (t) => t.senderType === 'htlc' || (t.payer && compact(t.payer) !== compact(t.sender))
+  ? t.senderType === 'htlc' && (t.proofType === 'early-resolve' || t.proofType === 'timeout-resolve')
+  : true;
+
+// Transfer: a name moves to another wallet in two steps, both written to the registry.
+//   1. the owner offers it:      "ver:<name>:<to>"   (<to> = the recipient's address as 27 base64url characters, see recipientCode; a newer offer replaces an older one)
+//                                "vazgec:<name>"     takes the offer back
+//   2. the recipient accepts it: "al:<name>"         from the wallet the offer names, at least XFER_WAIT_MS after the offer and before XFER_OPEN_MS have passed
+// Why two steps: a name can never land on a mistyped or unwilling address (only the recipient's own signature moves it), and the wait gives an owner
+// who was tricked into signing an offer time to take it back. Both notes need the sender's own signature (ownerSigned). When a name moves, its price tag,
+// its open sub-names and the old owner's display-name choice for it end; sub-names already given stay with their owners.
+export const XFER_WAIT_MS = 12 * 3600e3;
+export const XFER_OPEN_MS = 7 * 864e5;
+const NQ32 = '0123456789ABCDEFGHJKLMNPQRSTUVXY';
+const iban97 = (str) => { let r = 0; for (const ch of str) { const v = /[0-9]/.test(ch) ? ch : String(ch.charCodeAt(0) - 55); for (const d of v) r = (r * 10 + +d) % 97; } return r; };
+/** 20 address bytes -> compact Nimiq address ("NQ" + 2 check digits + 32 characters), or null. */
+export function addressFromBytes(bytes) {
+  if (!bytes || bytes.length !== 20) return null;
+  let bits = '', body = '';
+  for (const b of bytes) bits += b.toString(2).padStart(8, '0');
+  for (let i = 0; i < 160; i += 5) body += NQ32[parseInt(bits.slice(i, i + 5), 2)];
+  return 'NQ' + String(98 - iban97(body + 'NQ00')).padStart(2, '0') + body;
+}
+/** Compact or spaced Nimiq address -> its 20 bytes, or null when it is not a valid address. */
+export function bytesFromAddress(address) {
+  const c = compact(address);
+  if (!isAddress(c)) return null;
+  let bits = '';
+  for (const ch of c.slice(4)) bits += NQ32.indexOf(ch).toString(2).padStart(5, '0');
+  const out = Buffer.alloc(20);
+  for (let i = 0; i < 20; i++) out[i] = parseInt(bits.slice(i * 8, i * 8 + 8), 2);
+  return out;
+}
+/** The recipient part of a "ver:" note: the address bytes as base64url (27 characters, so a 32-letter name still fits the 64-byte note). */
+export const recipientCode = (address) => { const b = bytesFromAddress(address); return b ? b.toString('base64url') : null; };
+const FULL = '([a-z0-9-]{1,32}(?:\\.[a-z0-9-]{1,32})?)';
+export function parseTransfer(hex) {
+  const m = new RegExp('^ver:' + FULL + ':([A-Za-z0-9_-]{27})$').exec(text(hex));
+  if (!m || !isValidFullName(m[1])) return null;
+  const bytes = Buffer.from(m[2], 'base64url');
+  if (bytes.length !== 20 || bytes.toString('base64url') !== m[2]) return null;   // one spelling per address
+  return { name: m[1], to: addressFromBytes(bytes) };
+}
+export function parseTransferCancel(hex) {
+  const m = new RegExp('^vazgec:' + FULL + '$').exec(text(hex));
+  return m && isValidFullName(m[1]) ? m[1] : null;
+}
+export function parseAccept(hex) {
+  const m = new RegExp('^al:' + FULL + '$').exec(text(hex));
+  return m && isValidFullName(m[1]) ? m[1] : null;
+}
+
 // Price table on chain: the registry's own plain account sends "fiyat:<1>,<2>,<3>,<4>,<5+>" (whole NIM by name length).
 // It applies from the NEXT block on; a name registered before keeps the price it was registered under.
 export function parsePrices(hex) {
@@ -83,7 +151,7 @@ export function parsePrices(hex) {
 }
 
 // Single pass in block order; campaigns, price tables and personal gifts come from the registry's own (plain) outgoing transactions. The FIRST valid registration of a name wins.
-// Returns { regs, campaigns (fp -> {count,left,until,height}), openSubs (Set), chosen, prices (the table for new registrations) }. The registry computes it once per rebuild.
+// Returns { regs, campaigns (fp -> {count,left,until,height}), openSubs (Set), chosen, sales (name -> listing), offers (name -> open transfer offer), prices (the table for new registrations) }. The registry computes it once per rebuild.
 export function analyze(txs, { registry, prices }) {
   const reg = compact(registry);
   let fiyat = prices, bekleyen = null;       // the table in force; an announced one waits for the next block
@@ -92,11 +160,15 @@ export function analyze(txs, { registry, prices }) {
   const openSubs = new Set();                // parent names with open sub-names
   const giftUsed = new Set();                // "fp|address": one gift per address per campaign
   const chosen = new Map();                  // owner -> the name they chose to show
+  const sales = new Map();                   // name -> { price (luna), owner, height, hash, time }: the owner's latest price tag
+  const offers = new Map();                  // name -> { from, to, time, height, hash }: the owner's open transfer offer
+  const recs = new Map();                    // name -> its record in `out` (a transfer rewrites the owner there)
   const out = [];
   const add = (t, name, owner, extra) => {
     if (owners.has(name)) return false;
     owners.set(name, owner);
-    out.push({ name, owner, height: t.blockHeight ?? 0, hash: t.transactionHash, time: t.timestamp ?? 0, paid: t.value, ...extra });
+    const rec = { name, owner, height: t.blockHeight ?? 0, hash: t.transactionHash, time: t.timestamp ?? 0, paid: t.value, ...extra };
+    out.push(rec); recs.set(name, rec);
     return true;
   };
   for (const t of [...txs].filter(counts).sort(order)) {
@@ -117,24 +189,63 @@ export function analyze(txs, { registry, prices }) {
     }
     if (compact(t.recipient) !== reg) continue;
     const me = compact(t.sender);
+    // Does this transaction carry the sender's own signature? (see ownerSigned above.) A vault's recipient redeeming alone may still PAY for a name
+    // (it goes to the vault's owner, marked "given" so it never becomes their display name unasked), but it never speaks for the owner:
+    // no display-name choice, no sub-name given or opened, no listing.
+    const own = ownerSigned(t);
     const name = parseNote(t.data?.raw);
     if (name) {
       if (RESERVED.has(name) || t.value < priceOf(name, fiyat)) continue;
-      add(t, name, me); continue;
+      add(t, name, me, own ? undefined : { given: true }); continue;
     }
     const toggle = parseSubToggle(t.data?.raw);
     if (toggle) {
-      if (owners.get(toggle.parent) === me) toggle.open ? openSubs.add(toggle.parent) : openSubs.delete(toggle.parent);
+      if (own && owners.get(toggle.parent) === me) toggle.open ? openSubs.add(toggle.parent) : openSubs.delete(toggle.parent);
       continue;
     }
     const pick = parsePrimary(t.data?.raw);
     if (pick) {
-      if (owners.get(pick) === me) chosen.set(me, pick);
+      if (own && owners.get(pick) === me) chosen.set(me, pick);
+      continue;
+    }
+    const sale = parseSale(t.data?.raw);
+    if (sale) {
+      if (own && owners.get(sale.name) === me) sales.set(sale.name, { price: sale.price, owner: me, height: t.blockHeight ?? 0, hash: t.transactionHash, time: t.timestamp ?? 0 });
+      continue;
+    }
+    const unsale = parseUnsale(t.data?.raw);
+    if (unsale) {
+      if (own && owners.get(unsale) === me) sales.delete(unsale);
+      continue;
+    }
+    const give = parseTransfer(t.data?.raw);
+    if (give) {
+      if (own && owners.get(give.name) === me && give.to && give.to !== me && (t.timestamp ?? 0) > 0)
+        offers.set(give.name, { from: me, to: give.to, time: t.timestamp, height: t.blockHeight ?? 0, hash: t.transactionHash });
+      continue;
+    }
+    const back = parseTransferCancel(t.data?.raw);
+    if (back) {
+      if (own && owners.get(back) === me) offers.delete(back);
+      continue;
+    }
+    const take = parseAccept(t.data?.raw);
+    if (take) {
+      const o = offers.get(take), at = t.timestamp ?? 0;
+      // only the wallet the offer names, only while the offering wallet still owns the name, only inside the window
+      if (own && o && o.to === me && owners.get(take) === o.from && at >= o.time + XFER_WAIT_MS && at <= o.time + XFER_OPEN_MS) {
+        const rec = recs.get(take);
+        owners.set(take, me);
+        rec.owner = me; delete rec.given;
+        rec.moved = { from: o.from, time: at, height: t.blockHeight ?? 0, hash: t.transactionHash, count: (rec.moved?.count || 0) + 1 };
+        offers.delete(take); sales.delete(take); openSubs.delete(take);
+        if (chosen.get(o.from) === take) chosen.delete(o.from);
+      }
       continue;
     }
     const sub = parseSub(t.data?.raw);
     if (sub) {
-      if (RESERVED.has(sub.sub)) continue;
+      if (RESERVED.has(sub.sub) || !own) continue;
       if (sub.to && !isAddress(sub.to)) continue;
       const owner = owners.get(sub.parent);
       // given to someone else: "given", so it never becomes the recipient's own name (they did not agree to it)
@@ -146,11 +257,11 @@ export function analyze(txs, { registry, prices }) {
     if (!r || RESERVED.has(r.name)) continue;
     const h = giftHash(r.code), c = campaigns.get(h);
     const giftOk = c && c.left > 0 && (t.blockHeight ?? 0) > c.height && (t.timestamp ?? 0) <= c.until && r.name.length >= GIFT_MIN_LEN && !owners.has(r.name) && !giftUsed.has(h + '|' + me);
-    if (giftOk) { c.left--; giftUsed.add(h + '|' + me); add(t, r.name, me, { gift: true, campaign: h }); continue; }
+    if (giftOk && own) { c.left--; giftUsed.add(h + '|' + me); add(t, r.name, me, { gift: true, campaign: h }); continue; }
     // if the code fails, the normal rule applies: it still registers when the payment covers the price
-    if (t.value >= priceOf(r.name, fiyat)) add(t, r.name, me);
+    if (t.value >= priceOf(r.name, fiyat)) add(t, r.name, me, own ? undefined : { given: true });
   }
-  return { regs: out, campaigns, openSubs, chosen, prices: bekleyen ? bekleyen.table : fiyat };
+  return { regs: out, campaigns, openSubs, chosen, sales, offers, prices: bekleyen ? bekleyen.table : fiyat };
 }
 export const registrationsFrom = (txs, opts) => analyze(txs, opts).regs;
 
@@ -162,12 +273,38 @@ export function tableFrom({ regs, chosen }) {
   for (const r of regs) {
     if (names.has(r.name)) continue;
     names.set(r.name, r);
-    if (!r.given && !primary.has(r.owner)) primary.set(r.owner, r.name);
+    if (!r.given && !r.moved && !primary.has(r.owner)) primary.set(r.owner, r.name);
   }
+  // a name that arrived by transfer never replaces a name its new owner already shows; it shows only when they have no other (oldest arrival first)
+  for (const r of [...names.values()].filter((x) => x.moved && !x.given).sort((a, b) => a.moved.height - b.moved.height || (a.moved.hash < b.moved.hash ? -1 : 1)))
+    if (!primary.has(r.owner)) primary.set(r.owner, r.name);
   for (const [owner, name] of chosen || []) primary.set(owner, name);
   return { names, primary };
 }
 export const buildTable = (txs, opts) => tableFrom(analyze(txs, opts));
+
+// Names for sale right now: listings whose SALE_DAYS have not run out and whose owner still holds the name. Oldest first.
+export function salesFrom({ sales, regs }, now = Date.now()) {
+  const owner = new Map((regs || []).map((r) => [r.name, r.owner]));
+  const out = [];
+  for (const [name, s] of sales || []) {
+    if (!(s.time > 0) || s.time + SALE_MS <= now) continue;
+    if (regs && owner.get(name) !== s.owner) continue;
+    out.push({ name, price: s.price, owner: s.owner, height: s.height, hash: s.hash, since: s.time, until: s.time + SALE_MS });
+  }
+  return out.sort((a, b) => a.height - b.height || (a.hash < b.hash ? -1 : 1));
+}
+
+// Open transfer offers right now: the offering wallet still owns the name and the offer has not run out. `acceptFrom` is when the recipient may accept.
+export function transfersFrom({ offers, regs }, now = Date.now()) {
+  const owner = new Map((regs || []).map((r) => [r.name, r.owner]));
+  const out = [];
+  for (const [name, o] of offers || []) {
+    if (!(o.time > 0) || o.time + XFER_OPEN_MS < now || owner.get(name) !== o.from) continue;
+    out.push({ name, from: o.from, to: o.to, since: o.time, acceptFrom: o.time + XFER_WAIT_MS, until: o.time + XFER_OPEN_MS, hash: o.hash });
+  }
+  return out.sort((a, b) => a.since - b.since || (a.hash < b.hash ? -1 : 1));
+}
 
 // Is any campaign open (slots left, not expired)? If not, the app hides the gift box
 export const giftOpenFrom = ({ campaigns }, now = Date.now()) => [...campaigns.values()].some((c) => c.until >= now && c.left > 0);

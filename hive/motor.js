@@ -19,12 +19,13 @@ function tuval(w, h, ciz) { const c = document.createElement('canvas'); c.width 
 const hex = (x, cx, cy, r) => { x.beginPath(); for (let k = 0; k < 6; k++) { const a = Math.PI / 3 * k - Math.PI / 2; x.lineTo(cx + r * Math.cos(a), cy + r * Math.sin(a)); } x.closePath(); };
 const S = 4;                                    // texture resolution: 4x the world unit (sharp up close too)
 const PD = 0.55;                                // margin for the shadow (multiple of R)
-function petekDoku(tur) {
+// sat = a cell whose name is for sale: the same cell in red (wall and well), so it reads at a glance among the amber ones
+function petekDoku(tur, sat = false) {
   const R = R0 * S, w = Math.ceil(R * 2 * (1 + PD)), cx = w / 2, cy = w / 2 - R * 0.12;
   return tuval(w, w, (x) => {
     // soft drop shadow (light from top left, shadow to bottom right)
     x.save(); x.shadowColor = GECE ? 'rgba(0,0,0,.6)' : 'rgba(95,55,12,.38)'; x.shadowBlur = R * 0.42; x.shadowOffsetX = R * 0.1; x.shadowOffsetY = R * 0.24;
-    hex(x, cx, cy, R * 0.985); x.fillStyle = T.mum; x.fill(); x.restore();
+    hex(x, cx, cy, R * 0.985); x.fillStyle = sat ? (GECE ? '#7A1E18' : '#E2685C') : T.mum; x.fill(); x.restore();
     // beeswax wall: vertical lighting + light by edge (6 faces)
     const ic = R * 0.78, icx = cx + R * 0.035, icy = cy + R * 0.07;
     const dis = [], icN = [];
@@ -32,7 +33,7 @@ function petekDoku(tur) {
     const isik = [0.55, 0.15, -0.35, -0.55, -0.15, 0.35];
     for (let k = 0; k < 6; k++) {
       const A = dis[k], B = dis[(k + 1) % 6], C = icN[(k + 1) % 6], D = icN[k];
-      const L = isik[k], taban = T.taban;
+      const L = isik[k], taban = sat ? (GECE ? [128, 36, 30] : [228, 104, 92]) : T.taban;
       x.fillStyle = `rgb(${taban.map((v) => Math.round(Math.max(0, Math.min(255, v + L * T.isikGuc))))})`;
       x.beginPath(); x.moveTo(...A); x.lineTo(...B); x.lineTo(...C); x.lineTo(...D); x.closePath(); x.fill();
     }
@@ -45,7 +46,7 @@ function petekDoku(tur) {
     hex(x, icx, icy, ic);
     if (tur === 'bal') {
       const g = x.createRadialGradient(icx - ic * 0.3, icy - ic * 0.4, 0, icx, icy, ic * 1.15);
-      g.addColorStop(0, T.bal1); g.addColorStop(0.5, T.bal2); g.addColorStop(1, T.bal3); x.fillStyle = g; x.fill();
+      if (sat) { g.addColorStop(0, '#FFD3CC'); g.addColorStop(0.5, '#EF4444'); g.addColorStop(1, '#A01616'); } else { g.addColorStop(0, T.bal1); g.addColorStop(0.5, T.bal2); g.addColorStop(1, T.bal3); } x.fillStyle = g; x.fill();
       // glassy depth: darker at the bottom edge, white glint on top
       x.save(); hex(x, icx, icy, ic); x.clip();
       const g2 = x.createLinearGradient(0, icy - ic, 0, icy + ic); g2.addColorStop(0, 'rgba(255,255,255,0)'); g2.addColorStop(0.7, 'rgba(160,70,0,0)'); g2.addColorStop(1, 'rgba(120,50,0,.35)');
@@ -54,7 +55,7 @@ function petekDoku(tur) {
       x.globalAlpha = 0.5; x.beginPath(); x.ellipse(icx + ic * 0.45, icy + ic * 0.35, ic * 0.08, ic * 0.04, -0.4, 0, 7); x.fill();
       x.restore();
     } else {
-      const g = x.createLinearGradient(icx, icy - ic, icx, icy + ic); if (GECE) { g.addColorStop(0, '#0C0602'); g.addColorStop(0.5, '#1E1006'); g.addColorStop(1, '#3A220C'); } else { g.addColorStop(0, '#4A2A08'); g.addColorStop(0.45, '#7A4E1E'); g.addColorStop(1, '#B58440'); }
+      const g = x.createLinearGradient(icx, icy - ic, icx, icy + ic); if (sat) { g.addColorStop(0, GECE ? '#140303' : '#4A0A0A'); g.addColorStop(0.5, GECE ? '#2E0909' : '#7F1D1D'); g.addColorStop(1, GECE ? '#5E1616' : '#B93A3A'); } else if (GECE) { g.addColorStop(0, '#0C0602'); g.addColorStop(0.5, '#1E1006'); g.addColorStop(1, '#3A220C'); } else { g.addColorStop(0, '#4A2A08'); g.addColorStop(0.45, '#7A4E1E'); g.addColorStop(1, '#B58440'); }
       x.fillStyle = g; x.fill();
       // inner wall shadow (top left)
       x.save(); hex(x, icx, icy, ic); x.clip();
@@ -99,7 +100,7 @@ export async function kovanMotoru(host, { onTik, onUzerinde } = {}) {
   host.appendChild(app.canvas); app.canvas.style.touchAction = 'none';
   const W = () => app.screen.width, H = () => app.screen.height;
 
-  const DOKU = { bos: petekDoku('bos'), bal: petekDoku('bal'), yer: petekDoku('yer'), ari: [ariDoku(true), ariDoku(false)], golge: golgeDoku(), isik: isikDoku(), yaprak: [yaprakDoku(YES), yaprakDoku(TUR), yaprakDoku(MEN), yaprakDoku(KEH)] };
+  const DOKU = { bos: petekDoku('bos'), bal: petekDoku('bal'), bosSat: petekDoku('bos', true), balSat: petekDoku('bal', true), yer: petekDoku('yer'), ari: [ariDoku(true), ariDoku(false)], golge: golgeDoku(), isik: isikDoku(), yaprak: [yaprakDoku(YES), yaprakDoku(TUR), yaprakDoku(MEN), yaprakDoku(KEH)] };
   const zemin = new Sprite(zeminDoku()); app.stage.addChild(zemin);
   const toz = new Container(); app.stage.addChild(toz);
   const ekranDal = { golge: new Graphics(), dal: new Graphics(), yaprak: new Container(), sap: new Graphics() };
@@ -162,13 +163,16 @@ export async function kovanMotoru(host, { onTik, onUzerinde } = {}) {
     for (const h of hucre) {
       const c = new Container(); c.position.set(h.x, h.y);
       if (GECE && h.p.site) { const p = new Sprite(DOKU.isik); p.anchor.set(0.5); p.width = p.height = R0 * 5.2; p.tint = 0xFFA640; p.alpha = 0.42; p.blendMode = 'add'; c.addChild(p); h.fener = p; }
-      const duvar = petekSprite(h.p.site ? DOKU.bal : DOKU.bos, 0, 0); c.addChild(duvar);
+      const sat = !!h.p.satis, duvar = petekSprite(sat ? (h.p.site ? DOKU.balSat : DOKU.bosSat) : h.p.site ? DOKU.bal : DOKU.bos, 0, 0); c.addChild(duvar);
       const id = new Sprite(Texture.EMPTY); id.anchor.set(0.5); id.position.set(R0 * 0.035, R0 * 0.07); c.addChild(id);
       const parla = new Sprite(DOKU.isik); parla.anchor.set(0.5); parla.width = R0 * 0.9; parla.height = R0 * 0.28; parla.rotation = -0.4; parla.position.set(-R0 * 0.2, -R0 * 0.36); parla.alpha = h.p.site ? 0.45 : 0; c.addChild(parla);
       kat.petek.addChild(c);
       const yazi = new Text({ text: h.p.isim + '.nim', style: { fontFamily: 'system-ui, Segoe UI, sans-serif', fontWeight: '700', fontSize: 30, fill: T.yazi, stroke: { color: T.yaziKenar, width: 7 } } });
       yazi.anchor.set(0.5); yazi.taban = Math.min(0.4, (R0 * 1.62) / Math.max(1, yazi.width)); yazi.scale.set(yazi.taban); yazi.position.set(h.x, h.y + R0 * 0.8); kat.yazi.addChild(yazi);
-      h.g = { c, duvar, id, parla, yazi, site: !!h.p.site }; h.ari ||= [];
+      let etiket = null;   // a for-sale cell carries a small red tag on its top edge (the page sets the word in its language)
+      if (sat) { etiket = new Text({ text: globalThis.HIVE_SATIS_ETIKET || 'FOR SALE', style: { fontFamily: 'system-ui, Segoe UI, sans-serif', fontWeight: '800', fontSize: 24, letterSpacing: 1.5, fill: '#FFFFFF', stroke: { color: '#B91C1C', width: 9 } } });
+        etiket.anchor.set(0.5); etiket.taban = 0.36; etiket.scale.set(0.36); etiket.position.set(h.x, h.y - R0 * 0.94); kat.yazi.addChild(etiket); }
+      h.g = { c, duvar, id, parla, yazi, etiket, site: !!h.p.site }; h.ari ||= [];
     }
   }
   function veri(yeniHucre, yeniBos, resimler) {
@@ -248,10 +252,12 @@ export async function kovanMotoru(host, { onTik, onUzerinde } = {}) {
     for (const h of hucre) {
       const sure = h.dogusSure || 450, dg = Math.min(1, Math.max(0, (simdi - h.dogus) / sure));
       const es = h.dogusSure ? 1 + 2.6 * Math.pow(dg - 1, 3) + 1.6 * Math.pow(dg - 1, 2) : 1 - Math.pow(1 - dg, 3);   // springs back at birth
-      h.g.c.alpha = Math.min(1, dg * 3); h.g.c.scale.set(h.dogusSure ? Math.max(0.05, es) : 0.7 + 0.3 * es);
+      const sol = h.soluk ? 0.16 : 1;   // the "for sale" filter fades the other cells
+      h.g.c.alpha = Math.min(1, dg * 3) * sol; h.g.c.scale.set(h.dogusSure ? Math.max(0.05, es) : 0.7 + 0.3 * es);
       if (h.p.site) h.g.parla.alpha = 0.32 + 0.16 * Math.sin(zaman * 1.4 + h.x * 0.01);
       if (h.fener) h.fener.alpha = 0.34 + 0.12 * Math.sin(zaman * 1.1 + h.y * 0.013);
-      h.g.yazi.visible = yaziGor; h.g.yazi.scale.set(Math.min(h.g.yazi.taban, 0.5 / Math.max(1, kam.z)));
+      h.g.yazi.visible = yaziGor; h.g.yazi.alpha = h.soluk ? 0.25 : 1; h.g.yazi.scale.set(Math.min(h.g.yazi.taban, 0.5 / Math.max(1, kam.z)));
+      if (h.g.etiket) { h.g.etiket.visible = yaziGor && !h.soluk; h.g.etiket.scale.set(Math.min(h.g.etiket.taban, 0.45 / Math.max(1, kam.z))); }
     }
     // ring and beeswax drops of a newborn cell
     kat.dogum.clear();
@@ -301,6 +307,8 @@ export async function kovanMotoru(host, { onTik, onUzerinde } = {}) {
     // new name: a cell is born from beeswax
     dogur(isim, gecikme = 300) { const h = hucre.find((x) => x.p.isim === isim); if (h) { h.dogusSure = 1000; h.dogus = performance.now() + gecikme; } return h; },
     odak(h) { kam.x = kam.hx = h.x; kam.y = kam.hy = h.y; },
+    // filter: cells the test refuses fade out (null = show all)
+    suz(test) { for (const h of hucre) h.soluk = test ? !test(h.p) : false; },
     sigdir(ani, panel) { elle = false; sigdir(ani, panel); },
     ucus,
     // a room covers the whole hive: stop drawing it (the canvas keeps its last picture); wake before the room closes

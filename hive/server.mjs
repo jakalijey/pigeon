@@ -63,20 +63,33 @@ veri.ayarlar ||= {};
 
 // --- live registry
 let defter = { isimler: [], zaman: 0, hata: null };
+let defterKayit = { adres: null, satisGun: 30, zaman: 0 };   // the registry's own address and how many days a "for sale" tag lasts (from Pigeon)
 async function defterOku() {
   try {
     const r = await fetch(PIGEON + '/api/names', { signal: AbortSignal.timeout(8000) });
     if (!r.ok) throw new Error('HTTP ' + r.status);
     defter = { isimler: await r.json(), zaman: Date.now(), hata: null };
   } catch (e) { defter.hata = String(e.message || e); }
+  if (Date.now() - defterKayit.zaman > 300000) {
+    try {
+      const k = await fetch(PIGEON + '/api/registry', { signal: AbortSignal.timeout(8000) }).then((x) => x.ok ? x.json() : null);
+      if (k?.registry) defterKayit = { adres: String(k.registry), satisGun: Number(k.saleDays) || 30, zaman: Date.now() };
+    } catch {}
+  }
 }
-await defterOku(); setInterval(defterOku, 20000);
+await defterOku(); setInterval(() => defterOku().then(sahipDenetle), Number(process.env.DEFTER_MS) || 20000);
 
 // --- our own apps' user lists, read like the Pigeon registry (Pigeon keeps the names, Lemur Blocks keeps its players).
 // UYGULAMA_LISTELERI="lemurblocks=https://…/api/hive/oyuncular,…"; each list is read with that app's own key (LISTE_ANAHTARI_<NAME>).
 // The addresses stay on this server: the public bee list shows names / short addresses only.
 const UYGULAMA_LISTELERI = String(process.env.UYGULAMA_LISTELERI || '').split(',').map((s) => s.trim().split('='))
   .filter(([n, u]) => /^[a-z0-9-]{1,32}$/.test(n || '') && (/^https:\/\//.test(u || '') || (!CANLI && /^http:\/\/127\.0\.0\.1[:/]/.test(u || ''))));
+// 4 December 2026: player sign-in and the app's "user seen" call are open only on cells that use players: a cell with a collection
+// players may write (garura), one that serves its own player list (UYGULAMA_LISTELERI, lemurblocks) or one named in OYUNCU_ACIK.
+// Before, anyone calling the API directly could sign in with their own wallet and be counted as a bee on any name, also on a plain
+// landing page that has nothing to sign in to.
+const OYUNCU_ACIK = new Set(String(process.env.OYUNCU_ACIK || '').split(',').map((s) => s.trim()).filter(Boolean));
+const oyuncuAcik = (n) => OYUNCU_ACIK.has(n) || UYGULAMA_LISTELERI.some(([x]) => x === n) || DB.oyuncuYazmaVar(n);
 const uygulamaListesi = new Map();   // name -> { adresler: Map(compact address -> first seen), zaman, hata }
 async function listeleriOku() {
   for (const [n, url] of UYGULAMA_LISTELERI) {
@@ -386,9 +399,22 @@ function kullaniciSay(n, subs) {
   for (const a of uygulamaAdresleri(n).keys()) k.add(a);
   return k.size;
 }
+const SATIS_YAZI_EN_COK = 400;
+function satisOku(r, siteAdres, disSite) {
+  const n = r.name, a = veri.ayarlar?.[n]?.ayar || {}, ayarFiyat = Math.round(Number(a['satis.fiyat']) || 0) * 1e5;
+  let etiket = r.sale && Number(r.sale.price) > 0 && Number(r.sale.until) > Date.now() ? { fiyat: Number(r.sale.price), bitis: Number(r.sale.until) } : null;
+  // sample names (demo mode only) have no chain: their signed settings stand in for the tag, so the screens can be tried
+  if (!etiket && r.ornek && !CANLI && a['satis.acik'] === true && ayarFiyat > 0) etiket = { fiyat: ayarFiyat, bitis: Date.now() + defterKayit.satisGun * 864e5 };
+  if (!etiket) return null;
+  const ayarli = ayarFiyat === etiket.fiyat;
+  return { ...etiket, site: !!(ayarli && siteAdres && !disSite && a['satis.site'] === true), veri: DB.ozet(n).koleksiyonlar.length > 0,
+    yazi: ayarli && typeof a['satis.yazi'] === 'string' ? a['satis.yazi'].slice(0, SATIS_YAZI_EN_COK) : '' };
+}
 function petek(r) {
   const n = r.name, s = veri.siteler[n];
+  const siteAdresi = s ? (s.dis || (existsSync(join(SITELER, n, 'index.html')) ? (process.env.SITE_KOK || '') + '/s/' + n + '/' : null)) : null;
   return {
+    satis: satisOku(r, siteAdresi, !!s?.dis),
     isim: n, adres: r.address, sira: r.index || null, zaman: r.time, ornek: !!r.ornek,
     site: s ? { baslik: s.baslik, yayin: s.yayin, repo: s.repo || null, adres: s.dis || (existsSync(join(SITELER, n, 'index.html')) ? (process.env.SITE_KOK || '') + '/s/' + n + '/' : null), dis: s.dis || null } : null,
     ayarSurum: veri.ayarlar?.[n]?.surum || 0,
@@ -401,6 +427,49 @@ function petek(r) {
 }
 
 const gercekAdlar = () => new Set(defter.isimler.map((r) => r.name));
+
+// --- a name changed hands (the registry marks the record "moved": the owner offered it, the new owner accepted).
+// What the old owner signed or linked ends at once: signed settings, a site on their own server, custom domains (and their session, see yetkili).
+// An uploaded site, its data, pictures and bee list stay with the name only if it was on sale TOGETHER WITH ITS SITE when it moved
+// (the owner's signed choice on the Sell tab); otherwise they are moved to an archive folder the new owner cannot reach. Nothing is deleted.
+const ESKI = join(VERI_KOK, 'eski');
+const klasorTasi = (kaynak, hedef) => { if (!existsSync(kaynak)) return; try { renameSync(kaynak, hedef); } catch { cpSync(kaynak, hedef, { recursive: true }); rmSync(kaynak, { recursive: true, force: true }); } };
+function elDegistir(n, eski, yeni, sitesiyle, zaman) {
+  const arsiv = join(ESKI, n + '-' + zaman); mkdirSync(arsiv, { recursive: true });
+  const kayit = { isim: n, eskiSahip: eski, yeniSahip: yeni, zaman, sitesiyle, ayar: veri.ayarlar?.[n] || null };
+  if (veri.ayarlar) delete veri.ayarlar[n];
+  const s = veri.siteler[n];
+  if (s?.dis) { kayit.disSite = s; ((veri.kaldirilan ||= {})[n] ||= {})[s.dis] = Date.now(); delete veri.siteler[n]; rmSync(join(ONIZLE, n + '.png'), { force: true }); }
+  for (const a of alanListesi(n)) { if (a.durum !== 'kaldiriliyor') alanIstekYaz('sil', a.alan, n); (kayit.alanlar ||= []).push(a.alan); }
+  if (!sitesiyle) {
+    if (s && !s.dis) { kayit.site = s; delete veri.siteler[n]; klasorTasi(join(SITELER, n), join(arsiv, 'site')); rmSync(join(ONIZLE, n + '.png'), { force: true }); }
+    kayit.db = DB.tasi(n);
+    kayit.depo = veri.depo?.[n] || null; if (veri.depo) delete veri.depo[n];
+    klasorTasi(join(MEDYA, n), join(arsiv, 'medya'));
+    kayit.sayac = { ziyaret: veri.ziyaret?.[n] || null, ziyaretGun: veri.ziyaretGun?.[n] || null, kullanici: veri.kullanici?.[n] || null, aktif: veri.aktif?.[n] || null, adTercih: veri.adTercih?.[n] || null };
+    sayacSil(n); if (veri.adTercih) delete veri.adTercih[n];
+  }
+  writeFileSync(join(arsiv, 'kayit.json'), JSON.stringify(kayit)); kirli = true;
+  console.log(`el degistirdi: ${n}.nim (${sitesiyle ? 'sitesiyle' : 'yalniz isim'}) -> arsiv ${arsiv}`);
+}
+let sahipHazir = false;   // set once the whole module has loaded (the folders and helpers above are defined further down)
+function sahipDenetle() {
+  if (!sahipHazir) return;
+  veri.sahipler ||= {}; veri.devir ||= {}; veri.satisSite ||= {};
+  for (const r of defter.isimler) {
+    const n = r.name, simdi = kompakt(r.address), once = veri.sahipler[n], tasindi = Number(r.moved) || 0;
+    if (once && once !== simdi && tasindi > (veri.devir[n] || 0)) {
+      try { elDegistir(n, once, simdi, veri.satisSite[n] === true, tasindi); } catch (e) { console.log('el degistirme hatasi:', n, e.message); continue; }
+      veri.devir[n] = tasindi; veri.sahipler[n] = simdi; delete veri.satisSite[n]; kirli = true;
+      continue;
+    }
+    if (!once) { veri.sahipler[n] = simdi; if (tasindi) veri.devir[n] = tasindi; kirli = true; }
+    // remember whether the name is on sale together with its site: when it moves, the price tag is already gone from the registry
+    const s = veri.siteler[n], adres = s ? (s.dis || (existsSync(join(SITELER, n, 'index.html')) ? '/s/' + n + '/' : null)) : null;
+    const birlikte = !!satisOku(r, adres, !!s?.dis)?.site;
+    if (birlikte !== (veri.satisSite[n] === true)) { if (birlikte) veri.satisSite[n] = true; else delete veri.satisSite[n]; kirli = true; }
+  }
+}
 const ONIZLE = join(VERI_KOK, 'onizle'), onizleSuruyor = new Map();
 async function onizleSun(res, n) {
   const pt = kovan(false, 0).petekler.find((x) => x.isim === n), adres = pt?.site?.adres;
@@ -430,7 +499,7 @@ function kovan(ornekli, deneme = 0) {
     .map((p, i) => ({ ...p, site: i % 3 === 0 ? { baslik: 'deneme', yayin: 0 } : null, ziyaret: { bugun: (i * 37) % 23, toplam: 0 } }));
   const ad = gercekAdlar();
   const ornek = ornekli ? ORNEK.filter((o) => !ad.has(o.name)).map(petek) : [];
-  return { canli: CANLI, petekler: [...gercek, ...ornek, ...sahte], gercek: gercek.length, defterZamani: defter.zaman, defterHata: defter.hata, kota: KOTA };
+  return { canli: CANLI, petekler: [...gercek, ...ornek, ...sahte], gercek: gercek.length, defterZamani: defter.zaman, defterHata: defter.hata, kota: KOTA, defterAdres: defterKayit.adres, satisGun: defterKayit.satisGun };
 }
 
 const tip = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml' };
@@ -447,7 +516,7 @@ const bilinen = (n) => gercekAdlar().has(n) || ORNEK.some((o) => o.name === n);
 const ornekMi = (n) => !gercekAdlar().has(n) && ORNEK.some((o) => o.name === n);
 // name owner: the on-chain address for a real name, the demo wallet for a sample name
 const sahipAdresi = (n) => gercekAdlar().has(n) ? defter.isimler.find((r) => r.name === n).address : ornekMi(n) ? demo.adres : null;
-const yetkili = (req, n) => oturum(req.headers['x-hive-oturum'], n);
+const yetkili = (req, n) => oturum(req.headers['x-hive-oturum'], n, sahipAdresi(n) || '');   // the session of a wallet that no longer owns the name opens nothing
 const izinVer = (res) => { res.setHeader('access-control-allow-origin', '*'); res.setHeader('access-control-allow-headers', 'content-type'); };
 
 
@@ -606,6 +675,20 @@ function hizAsimi(req, tur) {
   const n = (hizSayac.get(k) || 0) + 1; if (hizSayac.size < 200000) hizSayac.set(k, n);
   return n > HIZ[tur];
 }
+// 4 December 2026: reads without a session could use up a name's whole day alone (one IP, 50,000 in about 28 minutes).
+// A read without an owner or player session: at most MISAFIR_10DK per visitor and name in 10 minutes, and at most 80% of the day;
+// the last 20% stays for the owner and the players. The numbers are generous because mobile carriers share one IP among many people.
+const MISAFIR_10DK = Number(process.env.MISAFIR_10DK || 3000), MISAFIR_ORAN = 0.8;
+const MUAF_IP = new Set(['127.0.0.1', '::1', ...String(process.env.MISAFIR_MUAF_IP || '').split(',').map((s) => s.trim()).filter(Boolean)]);   // the server's own address, set where it runs
+const misafirSayac = new Map(); let misafirPencere = Math.floor(Date.now() / 600000);
+function misafirOkumaAsti(req, n, gunluk, sinir) {   // true = refuse
+  const ip = String(req.headers['x-real-ip'] || req.socket.remoteAddress || '');
+  if (MUAF_IP.has(ip)) return false;
+  if (gunluk >= sinir * MISAFIR_ORAN) return true;
+  const w = Math.floor(Date.now() / 600000); if (w !== misafirPencere) { misafirSayac.clear(); misafirPencere = w; }
+  const k = n + '|' + ip, x = (misafirSayac.get(k) || 0) + 1; if (misafirSayac.size < 200000) misafirSayac.set(k, x);
+  return x > MISAFIR_10DK;
+}
 const sunucu = createServer(async (req, res) => {
   const u = new URL(req.url, 'http://x'); let p = u.pathname; let m;
   if (p.startsWith('/kovanapi/')) p = p.slice(9);                         // when it arrives with the nginx prefix
@@ -638,10 +721,11 @@ const sunucu = createServer(async (req, res) => {
 
 
     // --- DATABASE (Firestore-like): /api/db/<name>[/<collection>[/<document>]]
-    if ((m = p.match(/^\/api\/oyuncu\/giris\/([a-z0-9-]{1,32})$/))) { const n = m[1]; if (!bilinen(n)) return gonder(res, 404, { hata: 'isim yok' }); return gonder(res, 200, { mesaj: oyuncuMesaji(n) }); }
+    if ((m = p.match(/^\/api\/oyuncu\/giris\/([a-z0-9-]{1,32})$/))) { const n = m[1]; if (!bilinen(n)) return gonder(res, 404, { hata: 'isim yok' }); if (!oyuncuAcik(n)) return gonder(res, 403, { hata: 'oyuncu_girisi_kapali' }); return gonder(res, 200, { mesaj: oyuncuMesaji(n) }); }
     // an app's own sign-in (same single signature), forwarded by the app or its server: counts the address as a user of that cell
     if ((m = p.match(/^\/api\/oyuncu\/bildir\/([a-z0-9-]{1,32})$/)) && req.method === 'POST') {
       const n = m[1]; if (!bilinen(n)) return gonder(res, 404, { hata: 'isim yok' });
+      if (!oyuncuAcik(n)) return gonder(res, 403, { hata: 'oyuncu_girisi_kapali' });
       const b = JSON.parse(await govdeOku(req, 4000) || '{}'); const r = uygulamaGirisi(n, b.mesaj, b.publicKey, b.signature);
       if (r.hata) return gonder(res, 400, r);
       const k = ((veri.kullanici ||= {})[n] ||= {}), yeni = !k[r.adres];
@@ -792,6 +876,7 @@ const sunucu = createServer(async (req, res) => {
     }
     if ((m = p.match(/^\/api\/db\/([a-z0-9-]{1,32})(?:\/([a-zA-Z0-9_-]{1,64}))?(?:\/([A-Za-z0-9_-]{1,64}))?(\/kural)?$/))) {
       let [, n, k, id, kuralYolu] = m; if (!bilinen(n)) return gonder(res, 404, { hata: 'isim yok' });
+      if ((k && !DB.adGecerli(k)) || (id && id !== 'kural' && !DB.adGecerli(id))) return gonder(res, 400, { hata: 'ayrilmis_ad' });   // A1 (04.12.2026)
       if (id === 'kural' && !kuralYolu) { id = undefined; kuralYolu = '/kural'; }   // 'kural' is a reserved document name: the collection's rules
       const kim = { sahip: yetkili(req, n), oyuncu: oyuncu(req.headers['x-hive-oyuncu'], n) };
       try {
@@ -799,6 +884,7 @@ const sunucu = createServer(async (req, res) => {
         if (kuralYolu) { if (req.method !== 'PUT') return gonder(res, 200, DB.kural(n, k)); if (!kim.sahip) return gonder(res, 401, { hata: 'giris_gerekli' }); return gonder(res, 200, DB.kuralYaz(n, k, JSON.parse(await govdeOku(req, 16000) || '{}'))); }
         if (req.method === 'GET') {
           if (!DB.okumaIzni(n, k, kim)) return gonder(res, 403, { hata: 'okuma_izni_yok' });
+          if (!kim.sahip && !kim.oyuncu && misafirOkumaAsti(req, n, DB.sayacBugun(n).okuma || 0, DB.SINIR.gunlukOkuma)) return gonder(res, 429, { hata: 'misafir_okuma_siniri' });
           if (!DB.say(n, 'okuma')) return gonder(res, 429, { hata: 'gunluk_okuma_siniri', sinir: DB.SINIR.gunlukOkuma });
           if (id) { const b = DB.belge(n, k, id); return b == null ? gonder(res, 404, { hata: 'belge_yok' }) : gonder(res, 200, { id, veri: b }); }
           const where = u.searchParams.getAll('where').map((w) => { const [alan, op, ...d] = w.split(','); let deger = d.join(','); try { deger = JSON.parse(deger); } catch {} return [alan, op, deger]; });
@@ -951,6 +1037,7 @@ const sunucu = createServer(async (req, res) => {
     if ((m = p.match(/^\/api\/depo\/([a-z0-9-]{1,32})(?:\/([a-z0-9_.-]{1,64}))?$/))) {
       const n = m[1], k = m[2]; if (!bilinen(n)) return gonder(res, 404, { hata: 'isim yok' });
       if (islemBugun(n) >= KOTA.gunlukIslem) return gonder(res, 429, { hata: 'gunluk_kota', sinir: KOTA.gunlukIslem });
+      if (req.method === 'GET' && !yetkili(req, n) && misafirOkumaAsti(req, n, islemBugun(n), KOTA.gunlukIslem)) return gonder(res, 429, { hata: 'misafir_okuma_siniri' });   // A7
       islemSay(n);
       if (req.method === 'GET') return gonder(res, 200, k ? { [k]: veri.depo[n]?.[k] ?? null } : (veri.depo[n] || {}));
       if ((req.method === 'PUT' || req.method === 'DELETE') && !yetkili(req, n)) return gonder(res, 401, { hata: 'giris_gerekli' });
@@ -973,6 +1060,7 @@ const sunucu = createServer(async (req, res) => {
 });
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  sahipHazir = true; sahipDenetle();
   sunucu.listen(PORT, process.env.HOST || '127.0.0.1', () => console.log(`Hive: http://127.0.0.1:${PORT}  (defter: ${defter.isimler.length} gerçek isim${defter.hata ? ', HATA ' + defter.hata : ''})`));
 }
 export { sunucu, kovan };

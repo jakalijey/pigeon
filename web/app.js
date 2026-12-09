@@ -46,6 +46,20 @@ const TEXTS = {
     evSent: 'Sent', evSentSub: (n) => `on its way to ${n}`, evGot: 'Received', evGotSub: (n) => `from ${n}`, evPaid: 'Paid', evPaidSub: (n) => `${n} paid your request`,
     evSplit: (k, n) => `${k} of ${n} paid`, evSplitWait: (n) => `${n}’s stamp is waiting`, evSplitAll: 'Every stamp is in', evRingSub: (n) => `you are ${n} now`, paidWord: 'PAID',
     receiptT: 'Receipt', onChain: 'See it on chain', rejected: 'Cancelled in the wallet', failed: 'Something went wrong', notFound: 'Not found', tooLong: 'Note too long',
+    sellTile: 'Sell', sellTileOn: 'For sale', sellT: 'Sell a name', sellNoName: 'You need a .nim name of your own to sell one.', sellOff: 'Not for sale', sellOn: (p, d) => `For sale · ${p} NIM · ${d} days left`,
+    sellPrice: 'YOUR PRICE', sellNew: 'NEW PRICE', sellGo: 'Put up for sale', sellChange: 'Change the price', sellDown: 'Take down', sellSent: 'Sent. Waiting for the chain…', sellDone: (n) => `${n} is for sale`, sellDownDone: (n) => `${n} is no longer for sale`,
+    sellHint: (d) => `Your price is written on chain with your own signature and shows to everyone. It comes down by itself after ${d} days; you can change it or take it down any time.`,
+    sellSoon: 'For now this is a shop window: buying inside Pigeon opens soon. Until then a price tag moves no name and no money.',
+    sellSite: 'This name has a site in Hive. Whether the site is sold with it is your choice, made in your Hive panel.', sellSiteL: 'Open the cell',
+    marketT: 'Names for sale', marketHint: 'Names their owners put up for sale. The price is the owner’s own, written on chain.', marketSite: 'With a site', marketName: 'Name only', marketNone: 'Nothing for sale here right now.', marketLeft: (d) => `${d} days left`, marketMine: 'yours', marketSee: 'see in Hive',
+    giveT: 'Give a name away', giveL: 'Give this name to someone', giveOff: 'Yours', giveOn: 'Offered, waiting for the other side', giveTo: 'TO WHOM', giveGo: 'Offer the name', giveSure: (n, w) => `Yes: offer ${n} to ${w}`,
+    giveHint: (h, d) => `Nothing moves until they accept. They can accept ${h} hours after your offer and have ${d} days; until then you can take the offer back. Once they accept, the name is theirs for good.`,
+    giveSite: 'This name has a cell in Hive. Your signed settings, your own server link and custom domains end when the name moves. An uploaded site and its data go along only if the name is on sale together with its site; otherwise they are set aside and the new owner starts with an empty cell.',
+    giveLong: 'This name is too long for a transfer note.', giveSelf: 'That is your own wallet.', giveWaits: (h) => `They can accept in ${h} h`, giveReady: (d) => `Can be accepted now · ${d} days left`,
+    giveBack: 'Take the offer back', giveBackHint: 'Changed your mind, or the wrong person? Take it back before they accept.', giveDone: (n) => `${n} is offered`, giveBackDone: (n) => `The offer for ${n} is taken back`,
+    takeT: 'Names offered to you', takeBanner: (n) => `${n} is offered to you`, takeBannerS: 'Open to see and accept', takeHint: (h) => `Someone offered you a name. You can accept ${h} hours after the offer; only your acceptance moves it. If you do nothing, nothing happens.`,
+    takeFrom: (w) => `from ${w}`, takeWaits: (h) => `You can accept in ${h} h`, takeGo: 'Accept', takeNone: 'No names are offered to you right now.', takeDone: (n) => `${n} is yours now`,
+    handed: (d) => (d < 1 ? 'This ring changed hands today. Check it is still the person you mean.' : `This ring changed hands ${d} days ago. Check it is still the person you mean.`),
   },
   es: {
     app: 'Pigeon', tagline: 'La nueva forma de Nimiq', send: 'Enviar', request: 'Pedir', split: 'Dividir', ring: 'Tu anillo',
@@ -77,6 +91,20 @@ const TEXTS = {
     evSent: 'Enviado', evSentSub: (n) => `en camino a ${n}`, evGot: 'Recibido', evGotSub: (n) => `de ${n}`, evPaid: 'Pagado', evPaidSub: (n) => `${n} pagó tu pedido`,
     evSplit: (k, n) => `${k} de ${n} pagaron`, evSplitWait: (n) => `El sello de ${n} está esperando`, evSplitAll: 'Todos los sellos están', evRingSub: (n) => `ahora eres ${n}`, paidWord: 'PAGADO',
     receiptT: 'Recibo', onChain: 'Verlo en la cadena', rejected: 'Cancelado en la billetera', failed: 'Algo salió mal', notFound: 'No encontrado', tooLong: 'Nota demasiado larga',
+    sellTile: 'Vender', sellTileOn: 'En venta', sellT: 'Vender un nombre', sellNoName: 'Necesitas un nombre .nim propio para vender uno.', sellOff: 'No está en venta', sellOn: (p, d) => `En venta · ${p} NIM · quedan ${d} días`,
+    sellPrice: 'TU PRECIO', sellNew: 'NUEVO PRECIO', sellGo: 'Poner en venta', sellChange: 'Cambiar el precio', sellDown: 'Retirar', sellSent: 'Enviado. Esperando a la cadena…', sellDone: (n) => `${n} está en venta`, sellDownDone: (n) => `${n} ya no está en venta`,
+    sellHint: (d) => `Tu precio se escribe en la cadena con tu propia firma y lo ve todo el mundo. Se retira solo a los ${d} días; puedes cambiarlo o retirarlo cuando quieras.`,
+    sellSoon: 'Por ahora es un escaparate: la compra dentro de Pigeon se abre pronto. Hasta entonces una etiqueta de precio no mueve ningún nombre ni dinero.',
+    sellSite: 'Este nombre tiene un sitio en Hive. Si el sitio se vende con él lo decides tú, en tu panel de Hive.', sellSiteL: 'Abrir la celda',
+    marketT: 'Nombres en venta', marketHint: 'Nombres que sus dueños han puesto en venta. El precio es del dueño, escrito en la cadena.', marketSite: 'Con sitio', marketName: 'Solo el nombre', marketNone: 'Ahora mismo no hay nada en venta aquí.', marketLeft: (d) => `quedan ${d} días`, marketMine: 'tuyo', marketSee: 'ver en Hive',
+    giveT: 'Ceder un nombre', giveL: 'Ceder este nombre a alguien', giveOff: 'Tuyo', giveOn: 'Ofrecido, esperando a la otra parte', giveTo: 'A QUIÉN', giveGo: 'Ofrecer el nombre', giveSure: (n, w) => `Sí: ofrecer ${n} a ${w}`,
+    giveHint: (h, d) => `Nada se mueve hasta que lo acepte. Puede aceptar ${h} horas después de tu oferta y tiene ${d} días; hasta entonces puedes retirarla. Cuando acepte, el nombre es suyo para siempre.`,
+    giveSite: 'Este nombre tiene una celda en Hive. Tus ajustes firmados, el enlace a tu propio servidor y los dominios propios terminan cuando el nombre cambia de dueño. Un sitio subido y sus datos solo le acompañan si el nombre está en venta junto con su sitio; si no, se apartan y el nuevo dueño empieza con la celda vacía.',
+    giveLong: 'Este nombre es demasiado largo para una nota de cesión.', giveSelf: 'Esa es tu propia billetera.', giveWaits: (h) => `Podrá aceptar en ${h} h`, giveReady: (d) => `Ya se puede aceptar · quedan ${d} días`,
+    giveBack: 'Retirar la oferta', giveBackHint: '¿Cambiaste de idea o era otra persona? Retírala antes de que acepte.', giveDone: (n) => `${n} está ofrecido`, giveBackDone: (n) => `La oferta de ${n} se ha retirado`,
+    takeT: 'Nombres que te ofrecen', takeBanner: (n) => `Te ofrecen ${n}`, takeBannerS: 'Abre para verlo y aceptar', takeHint: (h) => `Alguien te ha ofrecido un nombre. Puedes aceptar ${h} horas después de la oferta; solo tu aceptación lo mueve. Si no haces nada, no pasa nada.`,
+    takeFrom: (w) => `de ${w}`, takeWaits: (h) => `Podrás aceptar en ${h} h`, takeGo: 'Aceptar', takeNone: 'Ahora mismo nadie te ofrece un nombre.', takeDone: (n) => `${n} ya es tuyo`,
+    handed: (d) => (d < 1 ? 'Este anillo cambió de dueño hoy. Comprueba que sigue siendo quien crees.' : `Este anillo cambió de dueño hace ${d} días. Comprueba que sigue siendo quien crees.`),
   },
   tr: {
     app: 'Güvercin', tagline: 'Nimiq’in yeni formu', send: 'Gönder', request: 'İste', split: 'Böl', ring: 'Halka al',
@@ -108,6 +136,20 @@ const TEXTS = {
     evSent: 'Uçtu', evSentSub: (n) => `${n} yolda`, evGot: 'Geldi', evGotSub: (n) => `Gönderen: ${n}`, evPaid: 'Ödendi', evPaidSub: (n) => `${n} isteğini ödedi`,
     evSplit: (k, n) => `${k}/${n} ödedi`, evSplitWait: (n) => `Bekleyen pul: ${n}`, evSplitAll: 'Bütün pullar damgalandı', evRingSub: (n) => `Yeni adın: ${n}`, paidWord: 'ÖDENDİ',
     receiptT: 'Makbuz', onChain: 'Zincirde gör', rejected: 'Cüzdanda vazgeçildi', failed: 'Bir şey ters gitti', notFound: 'Bulunamadı', tooLong: 'Not çok uzun',
+    sellTile: 'Sat', sellTileOn: 'Satışta', sellT: 'İsim sat', sellNoName: 'İsim satmak için önce kendi .nim ismin olmalı.', sellOff: 'Satılık değil', sellOn: (p, d) => `Satılık · ${p} NIM · ${d} gün kaldı`,
+    sellPrice: 'FİYATIN', sellNew: 'YENİ FİYAT', sellGo: 'Satılığa çıkar', sellChange: 'Fiyatı değiştir', sellDown: 'Satıştan kaldır', sellSent: 'Gönderildi. Zincir bekleniyor…', sellDone: (n) => `${n} satılığa çıktı`, sellDownDone: (n) => `${n} satıştan kalktı`,
+    sellHint: (d) => `Fiyatın kendi imzanla zincire yazılır, herkes görür. ${d} gün sonra kendiliğinden kalkar; istediğin an değiştirir ya da kaldırırsın.`,
+    sellSoon: 'Şimdilik vitrin: Güvercin içinden satın alma yakında açılıyor. O güne kadar fiyat etiketi ne isim taşır ne para.',
+    sellSite: 'Bu ismin Kovan’da sitesi var. Site isimle birlikte mi satılsın, onu Kovan’daki panelinden sen seçersin.', sellSiteL: 'Peteği aç',
+    marketT: 'Satılık isimler', marketHint: 'Sahiplerinin satılığa çıkardığı isimler. Fiyatı sahibi koyar, zincirde yazılıdır.', marketSite: 'Sitesi olanlar', marketName: 'Sadece isim', marketNone: 'Şu an burada satılık yok.', marketLeft: (d) => `${d} gün kaldı`, marketMine: 'senin', marketSee: 'Kovan’da gör',
+    giveT: 'İsmi devret', giveL: 'Bu ismi birine devret', giveOff: 'Senin', giveOn: 'Teklif edildi, karşı taraf bekleniyor', giveTo: 'KİME', giveGo: 'İsmi teklif et', giveSure: (n, w) => `Evet: ${n} ismini ${w} için teklif et`,
+    giveHint: (h, d) => `O kabul edene kadar hiçbir şey taşınmaz. Teklifinden ${h} saat sonra kabul edebilir, ${d} günü var; o zamana kadar teklifi geri alabilirsin. Kabul edince isim kalıcı olarak onundur.`,
+    giveSite: 'Bu ismin Kovan’da peteği var. İsim el değiştirince imzalı ayarların, kendi sunucu bağlantın ve özel alan adların sona erer. Yüklü site ve verileri yalnız isim sitesiyle birlikte satılıktaysa beraber gider; değilse kenara alınır, yeni sahip boş petekle başlar.',
+    giveLong: 'Bu isim devir notuna sığmayacak kadar uzun.', giveSelf: 'Bu senin kendi cüzdanın.', giveWaits: (h) => `${h} saat sonra kabul edebilir`, giveReady: (d) => `Şimdi kabul edilebilir · ${d} gün kaldı`,
+    giveBack: 'Teklifi geri al', giveBackHint: 'Vazgeçtin mi, yanlış kişi mi? O kabul etmeden geri al.', giveDone: (n) => `${n} teklif edildi`, giveBackDone: (n) => `${n} teklifi geri alındı`,
+    takeT: 'Sana teklif edilen isimler', takeBanner: (n) => `${n} sana teklif edildi`, takeBannerS: 'Görmek ve kabul etmek için aç', takeHint: (h) => `Biri sana isim teklif etti. Tekliften ${h} saat sonra kabul edebilirsin; ismi yalnız senin kabulün taşır. Bir şey yapmazsan hiçbir şey olmaz.`,
+    takeFrom: (w) => `gönderen: ${w}`, takeWaits: (h) => `${h} saat sonra kabul edebilirsin`, takeGo: 'Kabul et', takeNone: 'Şu an sana teklif edilen isim yok.', takeDone: (n) => `${n} artık senin`,
+    handed: (d) => (d < 1 ? 'Bu halka bugün el değiştirdi. Hâlâ düşündüğün kişi mi, bir bak.' : `Bu halka ${d} gün önce el değiştirdi. Hâlâ düşündüğün kişi mi, bir bak.`),
   },
 };
 let T = TEXTS[lang];
@@ -403,7 +445,7 @@ function connectCard() {
   return `<div class="coop connect"><div class="hand" style="font-size:21px">${esc(T.flyHome)}</div>
 ${desk ? `<div class="qrbox"><div class="qr">${qr}</div><p class="hint">${esc(T.scanQr)}</p></div>` : `<a class="btn main" href="${OPEN_URL}" target="_blank" rel="noopener">${esc(T.openPay)}</a>`}
 <div class="stores"><span class="hint">${esc(T.noPay)}</span>${STORES.map(([n, u]) => `<a href="${u}" target="_blank" rel="noopener">${n}</a>`).join('')}</div>
-<button class="link" id="retry">${esc(T.retry)}</button></div>`;
+<button class="link" id="retry">${esc(T.retry)}</button><button class="link" data-go="market">${esc(T.marketT)}</button></div>`;
 }
 
 // five stamps share one row: a label that still doesn't fit (a phone set to larger text) shrinks until it does
@@ -420,15 +462,19 @@ ROUTES.home = async () => {
   const nameHtml = me.name ? `${esc(me.name)}<em>.nim</em>` : esc(T.noRing);
   const body = me.address ? `<div class="coop"><div class="me">${idn(me.address, 46)}<div style="min-width:0"><b class="name">${nameHtml}</b><small>${esc(short(me.address))}</small></div></div>
 <div class="balance"><b>${me.balance == null ? '…' : nim(me.balance, 2)}</b><span>NIM</span></div>
-<div class="stamps${me.name && !me.name.includes('.') ? ' bes' : ''}"><button class="stamp hot" data-go="send">${ICON('<path d="M5 12h12M12 6l6 6-6 6"/>')}${esc(T.send)}</button><button class="stamp" data-go="request">${ICON('<path d="M19 12H7M12 6l-6 6 6 6"/>')}${esc(T.request)}</button><button class="stamp" data-go="split">${ICON('<circle cx="12" cy="12" r="8"/><path d="M12 4v16M12 12l6 5"/>')}${esc(T.split)}</button><button class="stamp" data-go="name">${ICON('<ellipse cx="12" cy="12" rx="8" ry="4.5"/><ellipse cx="12" cy="12" rx="4" ry="2"/>')}${esc(T.ring)}</button>${me.name && !me.name.includes('.') ? `<a class="stamp" href="${HIVE_SITE}/#n=${encodeURIComponent(me.name)}" target="_blank" rel="noopener">${ICON('<path d="M12 3l7.5 4.3v9.4L12 21l-7.5-4.3V7.3z"/>')}${esc(T.hiveTile)}</a>` : ''}</div>
+<div class="stamps${me.name ? (me.name.includes('.') ? ' bes' : ' bes alti') : ''}"><button class="stamp hot" data-go="send">${ICON('<path d="M5 12h12M12 6l6 6-6 6"/>')}${esc(T.send)}</button><button class="stamp" data-go="request">${ICON('<path d="M19 12H7M12 6l-6 6 6 6"/>')}${esc(T.request)}</button><button class="stamp" data-go="split">${ICON('<circle cx="12" cy="12" r="8"/><path d="M12 4v16M12 12l6 5"/>')}${esc(T.split)}</button><button class="stamp" data-go="name">${ICON('<ellipse cx="12" cy="12" rx="8" ry="4.5"/><ellipse cx="12" cy="12" rx="4" ry="2"/>')}${esc(T.ring)}</button>${me.name && !me.name.includes('.') ? `<a class="stamp" href="${HIVE_SITE}/#n=${encodeURIComponent(me.name)}" target="_blank" rel="noopener">${ICON('<path d="M12 3l7.5 4.3v9.4L12 21l-7.5-4.3V7.3z"/>')}${esc(T.hiveTile)}</a>` : ''}${me.name ? `<button class="stamp sell" id="sellst" data-go="sell">${ICON(saleTag)}<span>${esc(T.sellTile)}</span></button>` : ''}</div>
 ${me.name && !me.name.includes('.') ? `<div id="hivebox">${hiveCard(me.name)}</div>` : ''}
-<div class="letters" id="letters"><p class="hint">${esc(T.letters)}…</p></div></div>`
+<div id="takebox"></div><div class="letters" id="letters"><p class="hint">${esc(T.letters)}…</p></div><button class="link mklink" data-go="market">${esc(T.marketT)}</button></div>`
     : connectCard();
   screen(`<div class="brand">${logo()}${esc(T.app)}</div><div class="wire"><svg class="w" viewBox="0 0 410 60" preserveAspectRatio="none"><path d="M0 18 Q205 52 410 18" fill="none" stroke="var(--wire)" stroke-width="2"/></svg>${perches}</div>${body}`);
   fitStamps();
   if (me.name && !me.name.includes('.')) hiveCell(me.name).then((cell) => { const box = $('#hivebox'); if (box && cell !== undefined) box.innerHTML = hiveCard(me.name, cell); });
   app().querySelectorAll('[data-go]').forEach((b) => b.onclick = () => go(b.dataset.go));
   app().querySelectorAll('[data-c]').forEach((b) => b.onclick = () => { const c = contacts[b.dataset.c]; go('send', { to: c.name ? c.name + '.nim' : pretty(c.address) }); });
+  if (me.address) myTransfers().then((tr) => { const box = $('#takebox'); if (!box || !tr.incoming.length) return;
+    box.innerHTML = `<button class="hivecard takecard" id="takego"><span class="hx"></span><span><b>${esc(T.takeBanner(tr.incoming[0].name + '.nim'))}</b><small>${esc(T.takeBannerS)}</small></span><span class="ar">${ARROW()}</span></button>`;
+    $('#takego').onclick = () => go('take'); });
+  if (me.name) salesNow().then((xs) => { const st = $('#sellst'); if (st && xs.some((x) => isMine(x.address))) { st.classList.add('on'); st.querySelector('span').textContent = T.sellTileOn; fitStamps(); } });
   const retry = $('#retry'); if (retry) retry.onclick = async () => { retry.disabled = true; await loadMe(); render('home'); };
   if (!me.address) return;
   const refresh = async () => {
@@ -457,7 +503,7 @@ async function resolveWho(raw) {
   }
   const name = v.toLowerCase().replace(/\.nim$/, '');
   const r = await api('/api/name/' + encodeURIComponent(name)).catch(() => ({}));
-  return r.address ? { address: compact(r.address), name } : { missing: true, name };
+  return r.address ? { address: compact(r.address), name, handed: Number(r.moved?.time) || 0 } : { missing: true, name };
 }
 
 // Look-alike rings: letters that read the same on a small screen are folded first (rn→m, vv→w, 0→o, 1 and i→l),
@@ -513,7 +559,7 @@ ${recent.length ? `<div class="recent"><small>${esc(T.recent)}</small><div>${rec
       who = r;
       $('#pst').innerHTML = r?.address ? idn(r.address, 52) : '';
       $('#addr').textContent = r?.address ? short(r.address) : '';
-      $('#check').innerHTML = (r?.moved ? `<span class="ok warn">${esc(T.moved)}</span> ` : '') + (!r ? '' : r.missing ? `<span class="ok warn">${esc(T.noName)}</span>` : r.plain ? `<span class="ok warn">${esc(T.plain)}</span>` : `<span class="ok">${CHECK}${esc(T.ringOk)}</span>`);
+      $('#check').innerHTML = (r?.moved ? `<span class="ok warn">${esc(T.moved)}</span> ` : '') + (r?.handed && Date.now() - r.handed < 14 * 864e5 ? `<span class="ok warn">${esc(T.handed(Math.floor((Date.now() - r.handed) / 864e5)))}</span> ` : '') + (!r ? '' : r.missing ? `<span class="ok warn">${esc(T.noName)}</span>` : r.plain ? `<span class="ok warn">${esc(T.plain)}</span>` : `<span class="ok">${CHECK}${esc(T.ringOk)}</span>`);
       paintIdenticons(app()); upd();
       if (r?.name && !r.missing) profileOf(r.name).then((pr) => { if (my === seq && pr) $('#check').insertAdjacentHTML('beforeend', profileHtml(pr)); });
       const al = $('#alike'); al.innerHTML = '';
@@ -831,6 +877,197 @@ ${me.name && !me.name.includes('.') ? `<details class="gift sub"><summary>${esc(
       } else if (r?.address || Date.now() > until) { clearInterval(timer); toast(r?.address ? T.taken(short(r.address)) : T.failed); b.textContent = T.done; b.disabled = false; b.onclick = () => go('home'); }
     });
   };
+};
+
+// ---- names for sale ----
+// An owner puts a price tag on a name they hold: 1 luna to the registry + "sat:<name>:<price>" (whole NIM); "satma:<name>" takes it down.
+// Only the owner's own transaction counts, and only from a plain wallet (rules.mjs). The tag moves no name and no money; it ends by itself after saleDays.
+const daysLeft = (until) => Math.max(1, Math.ceil((Number(until) - Date.now()) / 864e5));
+const salesNow = () => api('/api/sales').then((xs) => (Array.isArray(xs) ? xs : [])).catch(() => []);
+const saleTag = `<path d="M20.2 13.2l-7 7a2 2 0 0 1-2.8 0L3.5 13V4h9l7.7 7.4a1.3 1.3 0 0 1 0 1.8z"/><circle cx="8" cy="8.5" r="1.4"/>`;
+
+ROUTES.sell = async (d) => {
+  if (!me.address) return go('home');
+  screen(`${backBtn(T.sellT)}<p class="hint">…</p>`);
+  const [reg, mineR, sales] = await Promise.all([api('/api/registry').catch(() => ({ open: false })), api('/api/address/' + me.address).catch(() => ({})), salesNow()]);
+  const names = (mineR.names || []).filter((n) => typeof n === 'string');
+  if (!names.length || !reg.open) { screen(`${backBtn(T.sellT)}<div class="coop"><p class="hint">${esc(T.sellNoName)}</p></div><button class="link" data-go="market">${esc(T.marketT)}</button>`); app().querySelector('[data-go]').onclick = () => go('market'); return; }
+  let name = names.includes(d?.name) ? d.name : names.includes(me.name) ? me.name : names[0];
+  const tagOf = (n) => sales.find((s) => s.name === n && isMine(s.address));
+  const draw = async () => {
+    const tag = tagOf(name);
+    const cell = name.includes('.') ? null : await hiveCell(name);
+    const withSite = !!(cell && cell.site && cell.site.adres);
+    screen(`${backBtn(T.sellT)}
+${names.length > 1 ? `<div class="sellpick">${names.map((n) => `<button class="${n === name ? 'on' : ''}" data-n="${esc(n)}">${esc(n)}<small>.nim</small>${tagOf(n) ? '<i></i>' : ''}</button>`).join('')}</div>` : ''}
+<div class="coop sellbox${tag ? ' listed' : ''}"><div class="me">${idn(me.address, 46)}<div style="min-width:0"><b class="name">${esc(name)}<em>.nim</em></b><small>${esc(tag ? T.sellOn(nim(tag.price, 0), daysLeft(tag.until)) : T.sellOff)}</small></div></div>
+${withSite ? `<p class="hint sellsite">${esc(T.sellSite)} <a href="${HIVE_SITE}/#n=${encodeURIComponent(name)}" target="_blank" rel="noopener">${esc(T.sellSiteL)}</a></p>` : ''}
+<label class="selllab">${esc(tag ? T.sellNew : T.sellPrice)}</label>
+<div class="namebox"><input id="pr" inputmode="numeric" autocomplete="off" maxlength="9" placeholder="500"><em>NIM</em></div>
+<p class="hint">${esc(T.sellHint(reg.saleDays || 30))}</p>
+<p class="hint sellsoon">${esc(T.sellSoon)}</p></div>
+<button class="link" data-go="market">${esc(T.marketT)}</button><button class="link" id="togive">${esc(T.giveL)}</button>`,
+    `${tag ? `<button class="btn" id="down">${esc(T.sellDown)}</button>` : ''}<button class="btn sale" id="go" disabled>${esc(tag ? T.sellChange : T.sellGo)}</button>`);
+    app().querySelectorAll('[data-n]').forEach((b) => b.onclick = () => { name = b.dataset.n; draw(); });
+    app().querySelector('[data-go]').onclick = () => go('market');
+    $('#togive').onclick = () => go('give', { name });
+    const pr = $('#pr'), goBtn = $('#go'), down = $('#down');
+    const price = () => { const v = pr.value.replace(/[^0-9]/g, '').replace(/^0+/, ''); if (v !== pr.value) pr.value = v; return v ? Number(v) : 0; };
+    pr.oninput = () => { const p = price(); goBtn.disabled = !(p >= 1 && p <= 999999999) || (tag && p * 1e5 === tag.price); };
+    const wait = async (done, msg) => {
+      for (let i = 0; i < 30; i++) {
+        await new Promise((r) => setTimeout(r, 4000));
+        if (!$('#pr')) return;
+        const fresh = await salesNow();
+        if (done(fresh.find((s) => s.name === name))) { sales.length = 0; sales.push(...fresh); toast(msg); return draw(); }
+      }
+      draw();
+    };
+    goBtn.onclick = async () => {
+      const p = price(); if (!p) return;
+      goBtn.disabled = true; if (down) down.disabled = true; pr.disabled = true;
+      try { await wallet.send(reg.registry, 1, `sat:${name}:${p}`); } catch (e) { walletError(e); return draw(); }
+      toast(T.sellSent);
+      wait((s) => s && s.price === p * 1e5, T.sellDone(name + '.nim'));
+    };
+    if (down) down.onclick = async () => {
+      goBtn.disabled = true; down.disabled = true; pr.disabled = true;
+      try { await wallet.send(reg.registry, 1, 'satma:' + name); } catch (e) { walletError(e); return draw(); }
+      toast(T.sellSent);
+      wait((s) => !s, T.sellDownDone(name + '.nim'));
+    };
+  };
+  draw();
+};
+
+// Everyone can look, with or without a name of their own. Two shelves: names that come with their Hive site, and names alone.
+ROUTES.market = async (d) => {
+  let kind = d?.kind === 'name' ? 'name' : 'site';
+  screen(`${backBtn(T.marketT)}<p class="hint">…</p>`);
+  const sales = await salesNow();
+  await hiveCell('');
+  const cellOf = (n) => (hiveList || []).find((p) => p.isim === n);
+  const rows = sales.map((s) => { const c = s.name.includes('.') ? null : cellOf(s.name); return { ...s, site: !!(c?.satis?.site && c.site && c.site.adres), text: String(c?.satis?.yazi || '').slice(0, 140), cell: !s.name.includes('.') }; });
+  if (!d?.kind && !rows.some((r) => r.site)) kind = 'name';
+  const draw = () => {
+    const list = rows.filter((r) => (kind === 'site') === r.site);
+    screen(`${backBtn(T.marketT)}<p class="hint">${esc(T.marketHint)}</p>
+<div class="mktabs"><button class="${kind === 'site' ? 'on' : ''}" data-k="site">${esc(T.marketSite)} (${rows.filter((r) => r.site).length})</button><button class="${kind === 'name' ? 'on' : ''}" data-k="name">${esc(T.marketName)} (${rows.filter((r) => !r.site).length})</button></div>
+${list.length ? list.map((r) => `<div class="mkrow">${idn(r.address, 40)}<span class="mkn"><b>${esc(r.name)}<em>.nim</em></b>${r.text ? `<small>${esc(r.text)}</small>` : ''}<small class="mkm">${esc(isMine(r.address) ? T.marketMine : T.marketLeft(daysLeft(r.until)))}${r.cell ? ` · <a href="${HIVE_SITE}/#n=${encodeURIComponent(r.name)}" target="_blank" rel="noopener">${esc(T.marketSee)}</a>` : ''}</small></span><span class="mkp"><b>${nim(r.price, 0)}</b><small>NIM</small></span></div>`).join('') : `<div class="coop"><p class="hint">${esc(T.marketNone)}</p></div>`}
+<p class="hint sellsoon">${esc(T.sellSoon)}</p>`);
+    app().querySelectorAll('[data-k]').forEach((b) => b.onclick = () => { kind = b.dataset.k; draw(); });
+  };
+  draw();
+};
+
+// ---- a name moves to another wallet ----
+// The owner offers it: 1 luna to the registry + "ver:<name>:<recipient>" (the recipient's 20 address bytes as base64url, so a 32-letter name still fits the
+// 64-byte note); "vazgec:<name>" takes the offer back. The recipient accepts with "al:<name>" from their own wallet, no sooner than transferWaitHours after
+// the offer and within transferOpenDays. Only that acceptance moves the name (rules.mjs), so it cannot land on a mistyped or unwilling address.
+const NQ32 = '0123456789ABCDEFGHJKLMNPQRSTUVXY';
+function recipientCode(address) {
+  const c = compact(address); if (!isAddr(c)) return null;
+  let bits = '', bin = '';
+  for (const ch of c.slice(4)) bits += NQ32.indexOf(ch).toString(2).padStart(5, '0');
+  for (let i = 0; i < 20; i++) bin += String.fromCharCode(parseInt(bits.slice(i * 8, i * 8 + 8), 2));
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+const myTransfers = () => api('/api/transfers/' + me.address).then((t) => ({ incoming: t.incoming || [], outgoing: t.outgoing || [] })).catch(() => ({ incoming: [], outgoing: [] }));
+const hoursLeft = (t) => Math.max(1, Math.ceil((Number(t) - Date.now()) / 3600e3));
+
+ROUTES.give = async (d) => {
+  if (!me.address) return go('home');
+  screen(`${backBtn(T.giveT)}<p class="hint">…</p>`);
+  const [reg, mineR, tr] = await Promise.all([api('/api/registry').catch(() => ({ open: false })), api('/api/address/' + me.address).catch(() => ({})), myTransfers()]);
+  const names = (mineR.names || []).filter((n) => typeof n === 'string');
+  if (!names.length || !reg.open) { screen(`${backBtn(T.giveT)}<div class="coop"><p class="hint">${esc(T.sellNoName)}</p></div>`); return; }
+  let name = names.includes(d?.name) ? d.name : names.includes(me.name) ? me.name : names[0];
+  const wait = reg.transferWaitHours || 12, open = reg.transferOpenDays || 7;
+  const draw = async () => {
+    const out = tr.outgoing.find((o) => o.name === name);
+    const cell = name.includes('.') ? null : await hiveCell(name);
+    const fits = new TextEncoder().encode(`ver:${name}:`).length + 27 <= 64;
+    screen(`${backBtn(T.giveT)}
+${names.length > 1 ? `<div class="sellpick">${names.map((n) => `<button class="${n === name ? 'on' : ''}" data-n="${esc(n)}">${esc(n)}<small>.nim</small>${tr.outgoing.some((o) => o.name === n) ? '<i></i>' : ''}</button>`).join('')}</div>` : ''}
+<div class="coop sellbox"><div class="me">${idn(me.address, 46)}<div style="min-width:0"><b class="name">${esc(name)}<em>.nim</em></b><small>${esc(out ? T.giveOn : T.giveOff)}</small></div></div>
+${out ? `<div class="givebox">${idn(out.to, 40)}<span><b>${esc(out.toName ? out.toName + '.nim' : short(out.to))}</b><small>${esc(Date.now() < out.acceptFrom ? T.giveWaits(hoursLeft(out.acceptFrom)) : T.giveReady(daysLeft(out.until)))}</small></span></div>
+<p class="hint">${esc(T.giveBackHint)}</p>`
+    : !fits ? `<p class="hint">${esc(T.giveLong)}</p>`
+    : `<label class="selllab">${esc(T.giveTo)}</label>
+<div class="namebox givein"><input id="to" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="${esc(T.toHint)}"></div><div class="givebox" id="who" hidden></div>
+<p class="hint">${esc(T.giveHint(wait, open))}</p>
+${cell && cell.site ? `<p class="hint sellsoon">${esc(T.giveSite)}</p>` : ''}`}</div>`,
+    out ? `<button class="btn" id="back">${esc(T.giveBack)}</button>` : fits ? `<button class="btn sale" id="go" disabled>${esc(T.giveGo)}</button>` : '');
+    app().querySelectorAll('[data-n]').forEach((b) => b.onclick = () => { name = b.dataset.n; draw(); });
+    const poll = async (done, msg) => {
+      for (let i = 0; i < 30; i++) {
+        await new Promise((r) => setTimeout(r, 4000));
+        if (!$('.sellbox')) return;
+        const fresh = await myTransfers();
+        if (done(fresh.outgoing.find((o) => o.name === name))) { tr.outgoing = fresh.outgoing; toast(msg); return draw(); }
+      }
+      draw();
+    };
+    const back = $('#back');
+    if (back) back.onclick = async () => {
+      back.disabled = true;
+      try { await wallet.send(reg.registry, 1, 'vazgec:' + name); } catch (e) { walletError(e); return draw(); }
+      toast(T.sellSent); poll((o) => !o, T.giveBackDone(name + '.nim'));
+    };
+    const to = $('#to'), goBtn = $('#go');
+    if (!to) return;
+    let who = null, sure = false, seq = 0, deb;
+    to.oninput = () => {
+      clearTimeout(deb); who = null; sure = false; goBtn.disabled = true; goBtn.textContent = T.giveGo; $('#who').hidden = true;
+      deb = setTimeout(async () => {
+        const my = ++seq, r = await resolveWho(to.value);
+        if (my !== seq || !$('#who')) return;
+        const box = $('#who'); box.hidden = !r;
+        if (!r) return;
+        if (r.missing || !r.address) { box.innerHTML = `<span class="ok warn">${esc(T.noName)}</span>`; return; }
+        if (isMine(r.address)) { box.innerHTML = `<span class="ok warn">${esc(T.giveSelf)}</span>`; return; }
+        who = r;
+        box.innerHTML = `${idn(r.address, 40)}<span><b>${esc(r.name ? r.name + '.nim' : short(r.address))}</b><small class="mono">${esc(pretty(r.address))}</small></span>`;
+        paintIdenticons(box); goBtn.disabled = false;
+      }, 300);
+    };
+    goBtn.onclick = async () => {
+      if (!who) return;
+      // two taps: the second one names the recipient once more
+      if (!sure) { sure = true; goBtn.textContent = T.giveSure(name + '.nim', who.name ? who.name + '.nim' : short(who.address)); return; }
+      const code = recipientCode(who.address); if (!code) return;
+      goBtn.disabled = true; to.disabled = true;
+      const target = compact(who.address);
+      try { await wallet.send(reg.registry, 1, `ver:${name}:${code}`); } catch (e) { walletError(e); return draw(); }
+      toast(T.sellSent); poll((o) => o && compact(o.to) === target, T.giveDone(name + '.nim'));
+    };
+  };
+  draw();
+};
+
+ROUTES.take = async () => {
+  if (!me.address) return go('home');
+  screen(`${backBtn(T.takeT)}<p class="hint">…</p>`);
+  const [reg, tr] = await Promise.all([api('/api/registry').catch(() => ({ open: false })), myTransfers()]);
+  const draw = () => {
+    screen(`${backBtn(T.takeT)}<p class="hint">${esc(T.takeHint(reg.transferWaitHours || 12))}</p>
+${tr.incoming.length ? tr.incoming.map((o, i) => `<div class="mkrow">${idn(o.from, 40)}<span class="mkn"><b>${esc(o.name)}<em>.nim</em></b><small>${esc(T.takeFrom(o.fromName ? o.fromName + '.nim' : short(o.from)))}</small><small class="mkm">${esc(Date.now() < o.acceptFrom ? T.takeWaits(hoursLeft(o.acceptFrom)) : T.giveReady(daysLeft(o.until)))}</small></span>
+<button class="btn sale takebtn" data-i="${i}" ${Date.now() < o.acceptFrom ? 'disabled' : ''}>${esc(T.takeGo)}</button></div>`).join('') : `<div class="coop"><p class="hint">${esc(T.takeNone)}</p></div>`}`);
+    app().querySelectorAll('[data-i]').forEach((b) => b.onclick = async () => {
+      const o = tr.incoming[b.dataset.i];
+      app().querySelectorAll('[data-i]').forEach((x) => { x.disabled = true; });
+      try { await wallet.send(reg.registry, 1, 'al:' + o.name); } catch (e) { walletError(e); return draw(); }
+      toast(T.sellSent);
+      for (let i = 0; i < 30; i++) {
+        await new Promise((r) => setTimeout(r, 4000));
+        if (!$('.takebtn')) return;
+        const n = await api('/api/name/' + encodeURIComponent(o.name)).catch(() => null);
+        if (n?.address && isMine(n.address)) { toast(T.takeDone(o.name + '.nim')); await loadMe(); return go('home'); }
+      }
+      tr.incoming = (await myTransfers()).incoming; draw();
+    });
+  };
+  draw();
 };
 
 async function start() {

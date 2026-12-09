@@ -75,3 +75,5 @@ jobs:
         working-directory: hive
       - run: node test-giris.mjs   # a signature over a changed sign-in text never opens a session
         working-directory: hive
+      - run: node test-devir.mjs   # a name changes hands: session, settings and links end; site and data follow only when sold with the site
+        working-directory: hive

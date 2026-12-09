@@ -1,5 +1,5 @@
 import { readFileSync, writeFileSync, renameSync } from 'node:fs';
-import { analyze, tableFrom, giftOpenFrom, giftStatusFrom, isValidName, isValidFullName, priceOf, RESERVED } from './rules.mjs';
+import { analyze, tableFrom, giftOpenFrom, giftStatusFrom, salesFrom, transfersFrom, SALE_DAYS, XFER_WAIT_MS, XFER_OPEN_MS, isValidName, isValidFullName, priceOf, RESERVED } from './rules.mjs';
 
 const compact = (a) => String(a || '').replace(/\s/g, '').toUpperCase();
 
@@ -31,10 +31,10 @@ export async function createRegistry({ chain, registry, prices, cacheFile, log =
   // and is retried later; a name is never given to an HTLC address (nobody can sign for it, the name would be locked forever).
   const add = async (t) => {
     const old = txs.get(t.transactionHash);
-    if (old && old.state === t.state && 'payer' in old && old.sender) return false;
+    if (old && old.state === t.state && 'payer' in old && old.sender && (old.senderType !== 'htlc' || 'proofType' in old)) return false;
     let sender = t.sender;
     if (t.senderType === 'htlc') sender = (await chain.creatorOf(t.sender).catch(() => null)) || null;
-    txs.set(t.transactionHash, { transactionHash: t.transactionHash, sender, payer: t.sender, senderType: t.senderType, recipient: t.recipient, value: t.value, data: t.data, state: t.state, executionResult: t.executionResult, blockHeight: t.blockHeight, timestamp: t.timestamp });
+    txs.set(t.transactionHash, { transactionHash: t.transactionHash, sender, payer: t.sender, senderType: t.senderType, recipient: t.recipient, value: t.value, data: t.data, proofType: t.proof?.type ?? null, state: t.state, executionResult: t.executionResult, blockHeight: t.blockHeight, timestamp: t.timestamp });
     return true;
   };
   const retryPending = async () => {
@@ -67,30 +67,42 @@ export async function createRegistry({ chain, registry, prices, cacheFile, log =
     add(t).then((changed) => { if (changed) { rebuild(); save(); } });
   });
 
+  // names for sale right now (the owner's price tag on chain, see rules.mjs): computed per request so a listing drops out the moment its days run out
+  const sales = () => salesFrom(state.meta);
+  const saleOf = (name) => { const s = sales().find((x) => x.name === name); return s ? { price: s.price, since: s.since, until: s.until, tx: s.hash } : null; };
+
+  // open transfer offers ("ver:" on chain, see rules.mjs) and what a name's record says about its last move
+  const transfers = () => transfersFrom(state.meta);
+  const transferOf = (name) => { const o = transfers().find((x) => x.name === name); return o ? { to: o.to, since: o.since, acceptFrom: o.acceptFrom, until: o.until, tx: o.hash } : null; };
+  const movedOf = (r) => (r.moved ? { moved: { from: r.moved.from, time: r.moved.time, tx: r.moved.hash } } : {});
+  const transfersOf = (address) => { const a = compact(address), all = transfers(); return { incoming: all.filter((o) => o.to === a), outgoing: all.filter((o) => o.from === a) }; };
+
   function lookup(name) {
     const { table, meta, top } = state;
     // sub-name (mert.sunset): only the parent owner gives one (or a player claims one when the owner opened them)
     if (name.includes('.')) {
       if (!isValidFullName(name)) return { name, invalid: true };
       const r = table.names.get(name), parent = name.split('.')[1], p = table.names.get(parent);
-      if (r) return { name, address: r.owner, since: r.time, height: r.height, tx: r.hash, parent };
+      if (r) { const sale = saleOf(name), transfer = transferOf(name); return { name, address: r.owner, since: r.time, height: r.height, tx: r.hash, parent, ...(sale ? { sale } : {}), ...(transfer ? { transfer } : {}), ...movedOf(r) }; }
       return { name, sub: true, parent, parentOwner: p ? p.owner : null, open: !!p && meta.openSubs.has(parent) };
     }
     if (!isValidName(name)) return { name, invalid: true };
     if (RESERVED.has(name)) return { name, reserved: true };
     const r = table.names.get(name);
-    return r ? { name, address: r.owner, since: r.time, height: r.height, tx: r.hash, index: top.indexOf(name) + 1, subsOpen: meta.openSubs.has(name) } : { name, free: true, price: priceOf(name, meta.prices || prices) };
+    const sale = r ? saleOf(name) : null, transfer = r ? transferOf(name) : null;
+    return r ? { name, address: r.owner, since: r.time, height: r.height, tx: r.hash, index: top.indexOf(name) + 1, subsOpen: meta.openSubs.has(name), ...(sale ? { sale } : {}), ...(transfer ? { transfer } : {}), ...movedOf(r) } : { name, free: true, price: priceOf(name, meta.prices || prices) };
   }
   const reverse = (address) => state.table.primary.get(compact(address)) || null;
   const namesOf = (address) => { const a = compact(address), out = []; for (const r of state.table.names.values()) if (r.owner === a) out.push(r.name); return out; };
   // prices: the table for a registration now (the latest one the registry announced on chain, else the configured one)
-  const info = () => ({ open: true, registry, prices: state.meta.prices || prices, names: state.table.names.size });
+  const info = () => ({ open: true, registry, prices: state.meta.prices || prices, names: state.table.names.size, saleDays: SALE_DAYS, transferWaitHours: XFER_WAIT_MS / 3600e3, transferOpenDays: XFER_OPEN_MS / 864e5 });
   // The hive map shows parent names only, in order; sub-names are users of their parent (subs = unique sub-name owners)
   const subsOf = (parent) => (state.subs.get(parent) || []).map((r) => ({ name: r.name, address: r.owner, height: r.height, time: r.time }));
-  const list = () => state.top.map((name, i) => { const r = state.table.names.get(name); return { name, address: r.owner, height: r.height, time: r.time, gift: !!r.gift, index: i + 1, subs: [...new Set((state.subs.get(name) || []).map((x) => x.owner))].slice(0, 10000) }; });
+  const list = () => { const tags = new Map(sales().map((x) => [x.name, x])); return state.top.map((name, i) => { const r = state.table.names.get(name), s = tags.get(name); return { name, address: r.owner, height: r.height, time: r.time, gift: !!r.gift, index: i + 1, ...(s ? { sale: { price: s.price, until: s.until } } : {}), ...(r.moved ? { moved: r.moved.time } : {}), subs: [...new Set((state.subs.get(name) || []).map((x) => x.owner))].slice(0, 10000) }; }); };
+  const forSale = () => sales().map((s) => ({ name: s.name, address: s.owner, price: s.price, since: s.since, until: s.until, tx: s.hash, ...(s.name.includes('.') ? { parent: s.name.split('.')[1] } : {}) }));
 
   const gift = (code) => giftStatusFrom(state.meta, code);
   const giftActive = () => giftOpenFrom(state.meta);
 
-  return { open: true, lookup, reverse, namesOf, info, list, subsOf, gift, giftActive };
+  return { open: true, lookup, reverse, namesOf, info, list, subsOf, gift, giftActive, forSale, transfersOf };
 }

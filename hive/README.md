@@ -81,6 +81,7 @@ Start the server in demo mode (see above), then in another terminal:
 ```sh
 node test-db.mjs      # HiveDB: structure, queries, rules, player sign-in, limits, speed
 node test-giris.mjs   # sign-in text tampering is rejected (owner and player)
+node test-devir.mjs   # a name changes hands: session, signed settings and links end; site and data follow only when sold with the site (starts its own stand-in registry and Hive)
 node test-kimlik.mjs  # unauthorised writes, demo sign-in, signed settings, site proof, bee counter
 node test-nim.mjs     # nim.js SDK with a fake wallet (reads names from the live Pigeon API, sends no money)
 node test-sina.mjs    # zip publish, own-server site link, storage load, quota

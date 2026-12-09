@@ -487,6 +487,48 @@
   #oda .islemL { display: inline-block; font: 600 12px ui-monospace, monospace; color: inherit; opacity: .85; text-decoration: none; } #oda .islemL:hover { text-decoration: underline; }
   #oda .odemeTamam .islemL { color: #fff; opacity: 1; }
   #oda .odemeMakbuz { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 10px; margin-top: -4px; }
+  /* names for sale: the filter beside the search box, its list, the red card on a cell's page and the owner's Sell tab */
+  .satDug { flex: none; display: inline-flex; align-items: center; gap: 8px; height: 42px; padding: 0 14px; border-radius: 999px; border: 1.5px solid var(--line); background: rgba(255,255,255,.78); color: var(--ink); font: 800 14px system-ui; cursor: pointer; box-shadow: 0 6px 20px rgba(122,82,48,.08); }
+  .satDug i { width: 10px; height: 10px; border-radius: 50%; background: #DC2626; } .satDug b { font-size: 12px; padding: 1px 7px; border-radius: 99px; background: rgba(220,38,38,.12); color: #B91C1C; }
+  .satDug.sec { background: #DC2626; border-color: #DC2626; color: #fff; } .satDug.sec i { background: #fff; } .satDug.sec b { background: rgba(255,255,255,.25); color: #fff; }
+  html.gece .satDug { background: rgba(255,230,190,.08); box-shadow: none; } html.gece .satDug.sec { background: #DC2626; }
+  .satListe { position: fixed; top: 74px; right: 16px; z-index: 29; width: min(320px, calc(100vw - 32px)); max-height: calc(100vh - 100px); overflow-y: auto; padding: 14px; border-radius: 18px; background: #FFFBF4; color: var(--ink); border: 1.5px solid rgba(220,38,38,.45); box-shadow: 0 18px 50px rgba(120,20,20,.16); }
+  html.gece .satListe { background: #221408; box-shadow: 0 18px 50px rgba(0,0,0,.6); }
+  .satListe h4 { margin: 0 0 8px; font: 800 12px system-ui; letter-spacing: .12em; text-transform: uppercase; color: #B91C1C; } html.gece .satListe h4 { color: #FCA5A5; }
+  .satListe .sl-cip { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+  .satListe .sl-cip button { border: 1.5px solid var(--line); background: none; color: var(--ink); border-radius: 99px; padding: 6px 11px; font: 700 12.5px system-ui; cursor: pointer; } .satListe .sl-cip button.sec { border-color: #DC2626; color: #B91C1C; background: rgba(220,38,38,.08); } html.gece .satListe .sl-cip button.sec { color: #FCA5A5; }
+  .satListe .sl-satir { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px; border: 0; border-radius: 12px; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; } .satListe .sl-satir:hover { background: rgba(220,38,38,.08); }
+  .satListe .sl-satir .idn { width: 32px; height: 32px; flex: none; display: block; } .satListe .sl-satir .idn svg { width: 100%; height: 100%; }
+  .satListe .sl-satir span { flex: 1; min-width: 0; } .satListe .sl-satir b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .satListe .sl-satir small { color: var(--muted); font-size: 12px; }
+  .satListe .sl-satir em { font-style: normal; font-weight: 800; color: #B91C1C; white-space: nowrap; } html.gece .satListe .sl-satir em { color: #FCA5A5; } .satListe p { margin: 8px; color: var(--muted); font-size: 13px; }
+  @media (max-width: 760px) { .satDug { order: 5; height: 36px; font-size: 13px; } .satListe { top: auto; bottom: 12px; left: 12px; right: 12px; width: auto; max-height: 46vh; } }
+  #oda .a-satrozet { position: absolute; left: -10px; top: 12%; padding: 4px 11px; border-radius: 8px; background: #DC2626; color: #fff; font: 900 12px system-ui; letter-spacing: .1em; transform: rotate(-8deg); box-shadow: 0 6px 14px -4px rgba(185,28,28,.6); }
+  #oda .a-satis { margin-top: 6px; max-width: 520px; padding: 16px 18px; border-radius: 20px; border: 2px solid #DC2626; background: linear-gradient(180deg, rgba(254,226,226,.75), rgba(255,255,255,.85)); box-shadow: 0 14px 30px -18px rgba(185,28,28,.55); }
+  html.gece #oda .a-satis { background: linear-gradient(180deg, rgba(127,29,29,.45), rgba(40,14,10,.6)); }
+  #oda .st-ust { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; } #oda .st-ust b { color: #B91C1C; font: 800 15px system-ui; } html.gece #oda .st-ust b, html.gece #oda .st-fiyat { color: #FCA5A5; }
+  #oda .st-etiket { padding: 3px 9px; border-radius: 6px; background: #DC2626; color: #fff; font: 900 11px system-ui; letter-spacing: .1em; }
+  #oda .st-fiyat { margin-left: auto; font: 900 26px system-ui; color: #B91C1C; white-space: nowrap; } #oda .st-fiyat small { font-size: 14px; }
+  #oda .st-yazi { margin: 12px 0 4px; font-size: 15px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  #oda .a-satis ul { margin: 8px 0 12px; padding-left: 18px; font-size: 13.5px; color: var(--muted); } #oda .a-satis li.yok { list-style: none; margin-left: -18px; margin-top: 4px; }
+  #oda .a-satis > small { display: block; margin-top: 10px; font-size: 12px; color: var(--muted); }
+  #oda .a-btn.st-al { background: rgba(220,38,38,.14); color: #B91C1C; cursor: default; box-shadow: none; } html.gece #oda .a-btn.st-al { color: #FCA5A5; }
+  #oda .a-cita.sat { background: linear-gradient(180deg, #FECACA, #F5A3A3); color: #7F1D1D; } #oda .a-cita.sat.sec, #oda .a-cita.sat.satilik { background: linear-gradient(180deg, #F87171, #DC2626); color: #fff; }
+  #oda .a-satyazi { color: #DC2626; font-weight: 800; }
+  #oda .satK.satilik { box-shadow: var(--golge), inset 0 0 0 2px #DC2626; } #oda .satK h3 .sag { color: #B91C1C; } html.gece #oda .satK h3 .sag { color: #FCA5A5; }
+  #oda .st-adim { margin-top: 12px; padding: 14px 16px; border-radius: 16px; border: 1.5px solid rgba(122,82,48,.2); background: rgba(255,255,255,.55); display: flex; flex-direction: column; gap: 6px; }
+  html.gece #oda .st-adim { background: rgba(255,230,190,.05); border-color: rgba(255,190,90,.2); }
+  #oda .st-adim.soru { border-color: rgba(220,38,38,.5); } #oda .st-adim.tamam { opacity: .8; } #oda .st-adim > b { font: 800 16px system-ui; } #oda .st-adim small { color: var(--muted); font-size: 13px; }
+  #oda .st-cip { display: flex; flex-wrap: wrap; gap: 6px; } #oda .st-cip span { padding: 5px 11px; border-radius: 99px; background: rgba(217,119,6,.14); color: var(--vurgu-yazi); font: 700 12.5px system-ui; }
+  #oda .st-cip span.var { background: rgba(22,163,74,.15); color: #15803D; } #oda .st-cip span.yok { background: rgba(120,120,120,.14); color: var(--muted); text-decoration: line-through; }
+  #oda .st-secim { font-weight: 800; color: #B91C1C; } html.gece #oda .st-secim { color: #FCA5A5; } #oda .st-secim button { margin-left: 10px; border: 0; background: none; color: var(--muted); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
+  #oda .st-uyari { padding: 9px 12px; border-radius: 10px; border-left: 4px solid #7C3AED; background: rgba(124,58,237,.09); font-size: 13.5px; }
+  #oda .st-bilgi { padding: 9px 12px; border-radius: 10px; border-left: 4px solid #0D9488; background: rgba(13,148,136,.1); font-size: 13.5px; }
+  #oda .dug.st-kirmizi { background: #DC2626; box-shadow: 0 10px 20px -12px #DC2626; } #oda .dug.bekle { opacity: .5; pointer-events: none; }
+  #oda .st-et { margin-top: 8px; font: 800 11px system-ui; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); } #oda .st-et i { font-style: normal; font-weight: 600; letter-spacing: 0; text-transform: none; }
+  #oda .st-alan { min-height: 88px; resize: vertical; font: 14px system-ui; margin-top: 4px; }
+  #oda .st-fiyatS { display: flex; align-items: center; gap: 10px; } #oda .st-fiyatS input { max-width: 200px; margin-top: 4px; font: 800 18px system-ui; } #oda .st-fiyatS b { font-size: 15px; }
+  #oda .st-durum { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; } #oda .st-durum b { font: 900 24px system-ui; color: #B91C1C; } html.gece #oda .st-durum b { color: #FCA5A5; } #oda .st-durum span:last-child { color: var(--muted); font-size: 13.5px; }
+  #oda .st-yakinda { padding: 10px 12px; border-radius: 12px; background: rgba(122,82,48,.08); margin-top: 14px; }
 </style>
 </head>
 <body>
@@ -495,15 +537,18 @@
   <div class="marka"><svg width="34" height="34" viewBox="0 0 40 40"><polygon points="20,2 36,11 36,29 20,38 4,29 4,11" fill="#D97706"/><polygon points="20,11 28,15.5 28,24.5 20,29 12,24.5 12,15.5" fill="#FFF6E6"/><polygon points="20,15.5 24,17.8 24,22.2 20,24.5 16,22.2 16,17.8" fill="#F59E0B"/></svg>
     <div>hive<span>.nim</span><small data-tr="Nimiq isim kovanı" data-en="The Nimiq name hive">Nimiq isim kovanı</small></div></div>
   <form class="ara" id="araForm"><input id="ara" placeholder="Bir isim ara: garura, mert…" autocomplete="off" spellcheck="false" /><button id="araBul">Bul</button></form>
+  <button class="satDug" id="satDug" type="button" aria-pressed="false" aria-controls="satListe"><i></i><span data-tr="Satılık" data-en="For sale">Satılık</span><b id="sSat">0</b></button>
   <button class="tema dilDug" id="dilDug" type="button" aria-label="Language">EN</button>
   <button class="tema" id="temaDug" type="button" aria-label="Gece / gündüz"></button>
   <button class="sayac" id="sayacDug" type="button" aria-controls="grafik" data-tr-aria="Kullanım grafiği" title="Usage"><div><b id="sIsim">0</b><span data-tr="isim" data-en="names">isim</span></div><div><b id="sDolu">0</b><span data-tr="bal dolu" data-en="with honey">bal dolu</span></div><div><b id="sAri">0</b><span data-tr="arı" data-en="bees">arı</span></div></button>
   <div class="grafik" id="grafik" hidden></div>
+  <div class="satListe" id="satListe" hidden></div>
 </div>
 <div id="perde"></div>
 <div class="anahtar">
   <span><i style="background:#B9792A"></i><span data-tr="isim (boş petek)" data-en="name (empty cell)">isim (boş petek)</span></span>
   <span><i style="background:#D97706"></i><span data-tr="site yayında (bal dolu)" data-en="site live (honey)">site yayında (bal dolu)</span></span>
+  <span><i style="background:#DC2626"></i><span data-tr="satılık" data-en="for sale">satılık</span></span>
   <span><i style="background:#F2D9A4"></i><span data-tr="boş yer" data-en="free spot">boş yer</span></span>
   <span data-tr="arı = kullanıcı · soluk arı = bugünkü ziyaretçi" data-en="bee = user · faint bee = visitor today">arı = kullanıcı · soluk arı = bugünkü ziyaretçi</span>
   <label id="ornekKutu"><input type="checkbox" id="ornekli" checked /> <span data-tr="örnek isimleri göster" data-en="show sample names">örnek isimleri göster</span></label>

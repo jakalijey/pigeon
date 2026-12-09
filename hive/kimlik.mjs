@@ -48,10 +48,11 @@ export function girisYap(mesaj, publicKey, signature, sahipAdresi) {
   const imzalayan = imzaDogrula(mesaj, publicKey, signature);
   if (!imzalayan) return { hata: 'imza_gecersiz' };
   if (imzalayan !== kompakt(sahipAdresi(k.isim))) return { hata: 'sahip_degil', imzalayan };
-  const anahtar = randomBytes(24).toString('hex'); oturumlar.set(anahtar, { isim: k.isim, bitis: Date.now() + 86400000 });
+  const anahtar = randomBytes(24).toString('hex'); oturumlar.set(anahtar, { isim: k.isim, adres: imzalayan, bitis: Date.now() + 86400000 });
   return { anahtar, isim: k.isim };
 }
-export function oturum(anahtar, isim) { const o = oturumlar.get(String(anahtar || '')); return !!(o && o.isim === isim && o.bitis > Date.now()); }
+// sahip (optional): the name's owner right now. A session belongs to the wallet that signed in; when the name changes hands it stops opening the panel at once.
+export function oturum(anahtar, isim, sahip) { const o = oturumlar.get(String(anahtar || '')); return !!(o && o.isim === isim && o.bitis > Date.now() && (sahip === undefined || o.adres === kompakt(sahip))); }
 
 // One-line proof: the bee-counter script on the site's page also carries the signature
 //   <script src=".../ari.js" data-isim="pigeon" data-imza="<public key>.<signature>"></script>

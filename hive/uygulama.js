@@ -22,7 +22,7 @@ function sabitMetinler() {
 }
 function dilDegistir() {
   dil = dil === 'tr' ? 'en' : 'tr'; try { localStorage.setItem('hive-dil', dil); } catch {}
-  sabitMetinler(); if (odaAcik) odaCiz(false);
+  sabitMetinler(); if (odaAcik) odaCiz(false); else yukle().catch(() => {});
 }
 
 // ---- wallet: Nimiq Pay directly (window.nimiq) or, inside a code-site frame, the parent page bridge ('hl-nimiq')
@@ -75,7 +75,8 @@ const motor = await kovanMotoru($('sahne'), { onTik: (h) => (h ? sec(h) : kapat(
 async function yukle() {
   const j = await fetch(API + '/api/hive?ornek=' + (ornekli ? 1 : 0) + '&deneme=' + (new URLSearchParams(location.search).get('deneme') || 0)).then((r) => r.json());
   canli = !!j.canli; $('ornekKutu').style.display = canli ? 'none' : '';
-  petekler = j.petekler;
+  petekler = j.petekler; defterAdres = j.defterAdres || null;
+  globalThis.HIVE_SATIS_ETIKET = L('SATILIK', 'FOR SALE');
   const n = petekler.length, yer = kovanYer(n), sonra = kovanYer(n + Math.max(8, Math.ceil(n * 0.5)));
   const eski = new Map(hucre.map((h) => [h.p.isim, h]));
   hucre = petekler.map((p, i) => { const e = eski.get(p.isim) || {}; e.p = p; [e.x, e.y] = yer[i]; return e; });
@@ -85,6 +86,7 @@ async function yukle() {
   $('sIsim').textContent = canli ? j.gercek : j.gercek + (ornekli ? ' + ' + (petekler.length - j.gercek) : '');
   $('sDolu').textContent = petekler.filter((p) => p.site).length;
   $('sAri').textContent = petekler.reduce((t, p) => t + (p.kullanici || 0), 0);
+  satSuzCiz();
   if (!yukle.ilk) { yukle.ilk = true; motor.sigdir(true, false); }
   if (secili) { const h = hucre.find((x) => x.p.isim === secili.p.isim); if (h) secili = h; }   // not redrawn while the room is open, so the form is not wiped
 }
@@ -183,6 +185,7 @@ const siteGoster = (u) => siteAdres(u).replace(/^https?:\/\//, '').replace(/\/$/
 const herkeseAcikHttps = (url) => { let u; try { u = new URL(url); } catch { return false; } const h = u.hostname.toLowerCase();
   return u.protocol === 'https:' && (!u.port || u.port === '443') && /\.[a-z]{2,}$/.test(h) && !/^(localhost|.*\.localhost|.*\.local|.*\.internal)$/.test(h); };
 const IK = {
+  sat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M20.2 13.2l-7 7a2 2 0 0 1-2.8 0L3.5 13V4h9l7.7 7.4a1.3 1.3 0 0 1 0 1.8z"/><circle cx="8" cy="8.5" r="1.4"/></svg>',
   geri: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M10 3 5 8l5 5"/></svg>',
   anahtar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="8" cy="12" r="4"/><path d="M12 12h9M18 12v3M21 12v2"/></svg>',
   genel: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2 21 7v10l-9 5-9-5V7z"/></svg>',
@@ -348,7 +351,7 @@ function disYuz({ p, v, yeni }) {
   };
   return ustSerit(false) + `<section class="a-vitrin ${ks.length ? '' : 'tek'}">
     <div class="a-kim a-gel">
-      <div class="a-hex"><i class="idn">${idSvg.get(p.adres) || ''}</i>${p.sira ? `<span class="a-sira">№${p.sira}</span>` : ''}</div>
+      <div class="a-hex"><i class="idn">${idSvg.get(p.adres) || ''}</i>${p.sira ? `<span class="a-sira">№${p.sira}</span>` : ''}${p.satis ? `<span class="a-satrozet">${L('SATILIK', 'FOR SALE')}</span>` : ''}</div>
       ${v.ad ? `<div class="a-profil">${esc(v.ad)}</div>` : ''}<h1 class="a-ad">${esc(p.isim)}<em>.nim</em></h1>
       <div class="a-alt">${site ? `<span><i></i>${L('Site yayında', 'Site is live')}</span>` : ''}${gun ? `<span>${L('Kovanda ', 'In the hive for ')}${gun}${L(' gündür', gun === 1 ? ' day' : ' days')}</span>` : ''}</div>
       ${yeni ? `<p class="a-tanitim">${L('Petek balmumundan yeni doğdu. İlk arı sensin. Peteğine girmek için cüzdanınla imza at.', 'Your cell was just born from wax. You are its first bee. Sign with your wallet to step inside.')}</p>` : v.tanitim ? `<p class="a-tanitim">${esc(v.tanitim)}</p>` : ''}
@@ -359,13 +362,14 @@ function disYuz({ p, v, yeni }) {
         <button type="button" class="a-btn ana bt-gonder" data-is="bahsisGonder">${L('Gönder', 'Send')} · <b id="bahsisYazi">1 NIM</b></button>
         <small>${L('Para doğrudan bu ismin sahibine gider; Hive aracı değildir.', 'The money goes straight to this name\'s owner; Hive is not in between.')}</small></div>
       ${ks.slice(1).map((k) => KUCUK[k]()).join('')}
+      ${satisKart(p)}
     </div>
     ${ks.length ? `<div class="a-sahne a-gel">${BUYUK[ks[0]]()}</div>` : ''}
   </section>`;
 }
 
 // ---- INNER FACE: the owner's hive frames
-const SEKMELER = () => [['genel', IK.genel, L('Genel', 'Overview')], ['gorunum', IK.goz, L('Görünüm', 'My page')], ['kasa', IK.kasa, L('Kasa', 'Vault')], ['odeme', IK.qr, L('Ödeme al', 'Get paid')], ['site', IK.site, L('Site', 'Site')], ['ayar', IK.ayar, L('Ayarlar', 'Settings')], ['db', IK.db, L('Veri', 'Data')], ['ari', IK.ari, L('Arılar', 'Bees')]];
+const SEKMELER = () => [['genel', IK.genel, L('Genel', 'Overview')], ['gorunum', IK.goz, L('Görünüm', 'My page')], ['kasa', IK.kasa, L('Kasa', 'Vault')], ['odeme', IK.qr, L('Ödeme al', 'Get paid')], ['site', IK.site, L('Site', 'Site')], ['ayar', IK.ayar, L('Ayarlar', 'Settings')], ['db', IK.db, L('Veri', 'Data')], ['ari', IK.ari, L('Arılar', 'Bees')], ['sat', IK.sat, L('Sat', 'Sell')]];
 function icYuz(d) {
   const { p, v, yeni } = d;
   if (!SEKMELER().some(([k]) => k === odaSekme)) odaSekme = 'genel';
@@ -428,10 +432,11 @@ function icYuz(d) {
       + kKasa('s5') + kGorunum('s7') + kSite('s12') + (site?.dis ? '' : kAlan('s12')),
     gorunum: kGorunum('s12'), kasa: kKasa('s12') + kSiparis('s12'), site: kSite('s12') + (site?.dis ? '' : kAlan('s12')), ayar: kAyar('s12'),
     db: `<div class="a-kart s12 konsolK a-gel" id="konsol"></div>`, ari: kAri('s12'), odeme: kOdeme('s12'),
+    sat: p.ornek && canli ? '' : `<div class="a-kart s12 a-gel satK${p.satis ? ' satilik' : ''}">${satHtml(d)}</div>`,
   }[odaSekme];
   return ustSerit(true) + `<section class="a-ic">
-    <nav class="a-raf"><div class="a-ben"><i class="idn">${idSvg.get(p.adres) || ''}</i><div><b>${esc(p.isim)}<em>.nim</em></b><small>${L('Senin peteğin', 'Your cell')}</small></div></div>
-      ${SEKMELER().map(([k, ik, ad]) => `<button class="a-cita ${k === odaSekme ? 'sec' : ''}" data-is="sekme" data-sekme="${k}">${ik}<span>${ad}</span>${k === 'ari' && p.ziyaret?.bugun ? `<span class="rozet">${p.ziyaret.bugun}</span>` : ''}</button>`).join('')}
+    <nav class="a-raf"><div class="a-ben"><i class="idn">${idSvg.get(p.adres) || ''}</i><div><b>${esc(p.isim)}<em>.nim</em></b><small>${L('Senin peteğin', 'Your cell')}${p.satis ? ` · <span class="a-satyazi">${L('satılıkta', 'for sale')}</span>` : ''}</small></div></div>
+      ${SEKMELER().map(([k, ik, ad]) => `<button class="a-cita ${k === odaSekme ? 'sec' : ''}${k === 'sat' ? ' sat' : ''}${k === 'sat' && p.satis ? ' satilik' : ''}" data-is="sekme" data-sekme="${k}">${ik}<span>${ad}</span>${k === 'ari' && p.ziyaret?.bugun ? `<span class="rozet">${p.ziyaret.bugun}</span>` : ''}</button>`).join('')}
       <button class="a-cikis" data-is="cikis">${L('Çıkış', 'Sign out')}</button></nav>
     <div class="a-pano">${pano}</div></section>`;
 }
@@ -982,7 +987,7 @@ async function panoyaYaz(metin) {
   try { await navigator.clipboard.writeText(metin); return true; } catch {}
   try { const a = document.createElement('textarea'); a.value = metin; a.setAttribute('readonly', ''); a.style.cssText = 'position:fixed;top:-1000px;opacity:0'; document.body.appendChild(a); a.select(); const ok = document.execCommand('copy'); a.remove(); return ok; } catch { return false; }
 }
-const gorunumAnahtari = (k) => k === 'tanitim' || k.startsWith('vitrin.');
+const gorunumAnahtari = (k) => k === 'tanitim' || k.startsWith('vitrin.') || k.startsWith('satis.');
 // Upload fee (on since 1 December 2026): the panel asks the server first; when the server has no fee set it never asks.
 const SITE_UCRETI_ACIK = true;
 // Hive's upload fee (one payment per name; linking a site on your own server stays free). true = uploading may go on.
@@ -1018,7 +1023,8 @@ async function siteUcretiHazir(p) {
 async function islem(ne, el) {
   const p = secili.p;
   if (ne === 'giris') return girisYap(p, el);
-  if (ne === 'sekme') { odaSekme = el.dataset.sekme; return odaCiz(false); }
+  if (ne === 'sekme') { satOku(); odaSekme = el.dataset.sekme; return odaCiz(false); }
+  if (ne.startsWith('sat') && ne !== 'sat') return satIslem(ne, el, p);
   if (ne === 'tema') return $('temaDug')?.click();
   if (ne === 'dil') return dilDegistir();
   if (ne === 'ziyaretciGozu') { gozOnizleme = $('gd') ? gorunumBagla.secim : null; ziyaretciGozu = true; history.pushState?.({ oda: p.isim, gozu: 1 }, ''); return odaCiz(false); }
@@ -1364,6 +1370,148 @@ async function haftaDoldur(p) {
     return `${haftaBasligi(h, buHafta)}: ${parca.join(' · ')}`;
   });
 }
+
+// ---- names for sale
+// The price tag is the owner's own note on chain ("sat:<name>:<price>" to the registry; Pigeon reads it, Hive shows it). The sales text and
+// "sold with its site" live in the owner's signed settings (satis.*). A tag moves no name and no money; buying opens later.
+function satisTur(s) { return s.site ? L('Sitenin komplesi satılık', 'The whole site is for sale') : L('Sadece isim satılık', 'Only the name is for sale'); }
+function satisGun(s) { return Math.max(1, Math.ceil((Number(s.bitis) - Date.now()) / 864e5)); }
+function satisKart(p) {
+  const s = p.satis; if (!s) return '';
+  const gecer = s.site ? [L('İsim', 'The name'), L('Site dosyaları', 'The site files'), ...(s.veri ? [L('Hive verileri', 'Its data in Hive')] : [])] : [L('İsim', 'The name')];
+  const gitmez = s.site && !s.veri ? L('Site verisini dışarıda tutuyorsa o veriler geçmez; dışarıda, sahibinde kalır.', 'Data the site keeps elsewhere does not move; it stays outside, with the owner.')
+    : !s.site && p.site ? L('Site satışa dahil değil.', 'The site is not part of the sale.') : '';
+  return `<div class="a-satis"><div class="st-ust"><span class="st-etiket">${L('SATILIK', 'FOR SALE')}</span><b>${satisTur(s)}</b><span class="st-fiyat">${sayiYaz(s.fiyat / 1e5)} <small>NIM</small></span></div>
+    ${s.yazi ? `<p class="st-yazi">${esc(s.yazi)}</p>` : ''}
+    <ul>${gecer.map((g) => `<li>${L('Alıcıya geçer: ', 'Goes to the buyer: ')}<b>${g}</b></li>`).join('')}${gitmez ? `<li class="yok">${gitmez}</li>` : ''}</ul>
+    <button class="a-btn st-al" type="button" disabled>${L('Satın alma yakında', 'Buying opens soon')}</button>
+    <small>${L(`Fiyatı sahibi koydu; zincirde, sahibinin imzasıyla yazılı. ${satisGun(s)} gün sonra kendiliğinden kalkar. Para Hive'da durmaz.`, `The owner set this price; it is on chain under the owner's signature. It comes down by itself in ${satisGun(s)} days. Hive never holds money.`)}</small></div>`;
+}
+
+var satAkis = null, defterAdres = null;   // the owner's answers on the Sell tab, kept while they move between steps
+function satAkisAl(p) { return satAkis && satAkis.isim === p.isim ? satAkis : (satAkis = { isim: p.isim, site: null, veri: null, sunucu: null, duzenle: false, yazi: '', fiyat: '' }); }
+function satHtml(d) {
+  const p = d.p, s = p.satis, f = satAkisAl(p);
+  const zip = !!(p.site && !p.site.dis && p.site.adres), dis = !!p.site?.dis, veriVar = (p.db?.koleksiyon || 0) > 0;
+  const bas = `<h3>${L('Sat', 'Sell')} · ${esc(p.isim)}.nim<span class="sag">${L('fiyatı sen koyarsın', 'you set the price')}</span></h3>`;
+  const yakinda = `<div class="not st-yakinda">${L('Şimdilik vitrin: satın alma yakında açılıyor. O güne kadar fiyat etiketi ne isim taşır ne para. Fiyatın zincire kendi imzanla yazılır; istediğin an değiştirir ya da kaldırırsın.', 'For now this is a shop window: buying opens soon. Until then a price tag moves no name and no money. Your price is written on chain under your own signature; change it or take it down whenever you like.')}</div>`;
+  if (s && !f.duzenle) return bas + `<div class="st-durum"><span class="st-etiket">${L('SATILIKTA', 'FOR SALE')}</span><b>${sayiYaz(s.fiyat / 1e5)} NIM</b><span>${satisTur(s)} · ${L(`${satisGun(s)} gün kaldı`, `${satisGun(s)} days left`)}</span></div>
+    ${s.yazi ? `<p class="st-yazi">${esc(s.yazi)}</p>` : ''}
+    <div class="not">${L('Kovanda peteğin kırmızı. Petek sayfanda ve Güvercin\'deki "Satılık isimler" bölümünde görünüyor.', 'Your cell is red in the hive. It shows on your cell page and under "Names for sale" in Pigeon.')}</div>
+    <div class="iki"><div class="dug ikinci" data-is="satDuzenle">${L('Fiyatı / yazıyı değiştir', 'Change price / text')}</div><div class="dug ikinci" data-is="satKaldir">${L('Satıştan kaldır', 'Take down')}</div></div>${yakinda}`;
+  const cip = [`${L('İsim', 'Name')}: ${esc(p.isim)}.nim`];
+  if (zip) cip.push(L('Yüklü site (.zip)', 'Uploaded site (.zip)'), veriVar ? L('Veriler Hive\'da', 'Data in Hive') : L('Hive\'da veri yok', 'No data in Hive'));
+  if (dis) cip.push(L('Site kendi sunucunda: ', 'Site on your own server: ') + esc(siteGoster(p.site.dis)));
+  let h = bas + `<div class="st-adim"><b>${L('Bu petekte ne var?', 'What is in this cell?')}</b><div class="st-cip">${cip.map((c) => `<span>${c}</span>`).join('')}</div>${zip || dis ? '' : `<small>${L('Sadece isim. Sorulacak soru yok: fiyatını koy, sat.', 'Only a name. Nothing to ask: set your price and sell.')}</small>`}</div>`;
+  if (zip) {
+    h += `<div class="st-adim ${f.site === null ? 'soru' : 'tamam'}"><b>${L('Yüklü siten var. Bununla birlikte mi satacaksın?', 'You have an uploaded site. Sell the name together with it?')}</b>
+      <small>${L('Evet dersen isim sitesiyle birlikte satılır. Hayır dersen yalnız isim satılır.', 'Yes: the name is sold with its site. No: only the name is sold.')}</small>
+      ${f.site === null ? `<div class="iki"><div class="dug st-kirmizi" data-is="satSite" data-v="1">${L('Evet, sitesiyle', 'Yes, with the site')}</div><div class="dug ikinci" data-is="satSite" data-v="0">${L('Hayır, sadece isim', 'No, only the name')}</div></div>`
+        : `<div class="st-secim">${f.site ? L('Evet: site olarak satılacak', 'Yes: sold as a site') : L('Hayır: sadece isim satılacak', 'No: only the name is sold')}<button type="button" data-is="satSite" data-v="">${L('değiştir', 'change')}</button></div>`}</div>`;
+    if (f.site && !veriVar) h += `<div class="st-adim ${f.veri ? 'tamam' : 'soru'}"><b>${L('Veriler dışarıda', 'The data is elsewhere')}</b>
+      <div class="st-uyari">${L('Bu sitenin Hive\'da verisi yok. Verisini kendi kurallarınla dışarıda tutuyorsa alıcıya site dosyaları gider, veriler gitmez; dışarıda, sende kalır.', 'This site keeps no data in Hive. If it keeps its data elsewhere under your own rules, the buyer gets the site files but not that data; it stays outside, with you.')}</div>
+      ${f.veri ? `<div class="st-secim">${L('Evet: bu şekilde satılığa çıkıyor', 'Yes: listed like this')}</div>` : `<small>${L('Bu şekilde satılığa çıkarıyorsun, değil mi?', 'You are listing it like this, right?')}</small><div class="iki"><div class="dug st-kirmizi" data-is="satVeri">${L('Evet, böyle sat', 'Yes, sell like this')}</div><div class="dug ikinci" data-is="satSite" data-v="0">${L('Vazgeç, sadece isim', 'No, only the name')}</div></div>`}</div>`;
+  }
+  if (dis) h += `<div class="st-adim ${f.sunucu ? 'tamam' : 'soru'}"><b>${L('Siten kendi sunucunda', 'Your site is on your own server')}</b>
+    <div class="st-bilgi">${L('Satılan yalnız isimdir. Sunucun ve verilerin sende kalır. İsim el değiştirdiğinde bu peteğe bağladığın imzalı satır geçersiz olur; alıcı isterse kendi sitesini bağlar.', 'Only the name is sold. Your server and your data stay with you. When the name changes hands, the signed line that links your site to this cell stops counting; the buyer may link a site of their own.')}</div>
+    ${f.sunucu ? `<div class="st-secim">${L('Tamam: yalnız isim satılacak', 'OK: only the name is sold')}</div>` : `<div class="iki"><div class="dug st-kirmizi" data-is="satSunucu">${L('Anladım, devam', 'Understood, go on')}</div></div>`}</div>`;
+  const hazir = zip ? f.site !== null && (!f.site || veriVar || !!f.veri) : dis ? !!f.sunucu : true;
+  if (hazir) {
+    const sitesiyle = zip && f.site === true;
+    const gider = [[L('İsim', 'Name'), true]];
+    if (zip) gider.push([L('Site dosyaları', 'Site files'), sitesiyle], [L('Hive verileri', 'Data in Hive'), sitesiyle && veriVar]);
+    if (dis) gider.push([L('Site (sunucu sende kalır)', 'Site (the server stays yours)'), false]);
+    h += `<div class="st-adim soru"><b>${L('Fiyat ve satış yazısı', 'Price and sales text')}</b>
+      <small>${L('Alıcıya geçecek olanlar:', 'What goes to the buyer:')}</small><div class="st-cip">${gider.map(([ad, var_]) => `<span class="${var_ ? 'var' : 'yok'}">${ad}</span>`).join('')}</div>
+      <label class="st-et" for="satYazi">${L('Satış yazısı', 'Sales text')} <i>${sitesiyle ? '' : L('(isteğe bağlı)', '(optional)')}</i></label>
+      <textarea id="satYazi" class="giris-kutu st-alan" maxlength="400" placeholder="${sitesiyle ? L('Siteni anlat: ne işe yarıyor, kaç ziyaretçisi var, neden satıyorsun…', 'Tell about your site: what it does, how many visitors, why you sell…') : L('İsim hakkında bir cümle (boş da olur)', 'A line about the name (may stay empty)')}">${esc(f.yazi || '')}</textarea>
+      <label class="st-et" for="satFiyat">${L('Fiyat', 'Price')}</label>
+      <div class="st-fiyatS"><input id="satFiyat" class="giris-kutu" inputmode="numeric" autocomplete="off" maxlength="9" placeholder="500" value="${esc(f.fiyat || '')}" /><b>NIM</b></div>
+      <div class="iki"><div class="dug st-kirmizi st-sat" data-is="satGonder">${s ? L('Güncelle', 'Update') : L('Sat', 'Sell')}</div>${f.duzenle ? `<div class="dug ikinci" data-is="satVazgec">${L('Vazgeç', 'Cancel')}</div>` : ''}</div>
+      <div class="not">${L('İki onay istenir: önce ayarı imzalarsın (para göndermez), sonra cüzdanın deftere 1 luna ile fiyat notunu yollar.', 'Two approvals: first you sign the setting (it sends no money), then your wallet sends the price note to the registry with 1 luna.')}</div></div>`;
+  }
+  return h + yakinda;
+}
+// keep what the owner typed while the steps redraw
+function satOku() { if (!satAkis) return; const y = $('satYazi'), f = $('satFiyat'); if (y) satAkis.yazi = y.value; if (f) satAkis.fiyat = f.value; }
+async function satDefterNotu(not) {
+  const c = await cuzdan(); if (!c?.sendBasicTransactionWithData) { bildir(L('Cüzdan yok: Nimiq Pay ya da Heylogram Wallet ile aç', 'No wallet: open in Nimiq Pay or with Heylogram Wallet')); return false; }
+  if (!defterAdres) { bildir(L('Defter adresi okunamadı; biraz sonra tekrar dene.', 'The registry address could not be read; try again in a moment.')); return false; }
+  try {
+    const r = await c.sendBasicTransactionWithData({ recipient: defterAdres, value: 1, fee: 0, data: not });
+    if (r?.error) throw new Error(r.error.message || 'reddedildi');
+    return true;
+  } catch (e) {
+    const m = String(e?.message || e);
+    bildir(/cancel|denied|reject|reddedildi|closed/i.test(m) ? L('Vazgeçildi; hiçbir şey gönderilmedi.', 'Cancelled; nothing was sent.') : L('Gönderilemedi. Biraz sonra tekrar dene.', 'Not sent. Try again in a moment.'));
+    return false;
+  }
+}
+// the chain needs a moment: wait until the registry shows (or drops) the tag, then redraw
+async function satBekle(isim, oldu) {
+  for (let i = 0; i < 30; i++) {
+    await new Promise((r) => setTimeout(r, 4000));
+    await yukle().catch(() => {});
+    const h = hucre.find((x) => x.p.isim === isim);
+    if (h && oldu(h.p.satis)) return true;
+  }
+  return false;
+}
+async function satIslem(ne, el, p) {
+  const f = satAkisAl(p); satOku();
+  if (ne === 'satSite') { f.site = el.dataset.v === '' ? null : el.dataset.v === '1'; f.veri = null; return odaCiz(false); }
+  if (ne === 'satVeri') { f.veri = true; return odaCiz(false); }
+  if (ne === 'satSunucu') { f.sunucu = true; return odaCiz(false); }
+  if (ne === 'satVazgec') { f.duzenle = false; return odaCiz(false); }
+  if (ne === 'satDuzenle') {
+    const s = p.satis; Object.assign(f, { duzenle: true, site: p.site && !p.site.dis ? !!s?.site : null, veri: s?.site ? true : null, sunucu: p.site?.dis ? true : null, yazi: s?.yazi || '', fiyat: s ? String(Math.round(s.fiyat / 1e5)) : '' });
+    return odaCiz(false);
+  }
+  if (ne === 'satKaldir') {
+    if (el.classList.contains('bekle')) return; el.classList.add('bekle');
+    try {
+      if (p.ornek) await ayarBirlestir(p, { 'satis.acik': false });
+      else if (!(await satDefterNotu('satma:' + p.isim))) return odaCiz(false);
+    } catch (e) { bildir(e.message); return odaCiz(false); }
+    bildir(L('Gönderildi. Zincir bekleniyor…', 'Sent. Waiting for the chain…'));
+    const tamam = await satBekle(p.isim, (s) => !s);
+    satAkis = null; bildir(tamam ? L(`${p.isim}.nim satıştan kalktı`, `${p.isim}.nim is no longer for sale`) : L('Zincirde henüz görünmedi. İsmin sahibi olan cüzdanla gönderdiğinden emin ol.', 'Not on chain yet. Make sure you sent it with the wallet that owns the name.'));
+    return odaAcik && secili?.p.isim === p.isim ? odaCiz(false) : null;
+  }
+  if (ne === 'satGonder') {
+    if (el.classList.contains('bekle')) return;
+    const fiyat = Number(String(f.fiyat || '').replace(/[^0-9]/g, ''));
+    if (!(fiyat >= 1 && fiyat <= 999999999) || String(f.fiyat).trim() !== String(fiyat)) { bildir(L('Fiyatı tam NIM olarak yaz (ör. 500).', 'Type the price in whole NIM (e.g. 500).')); $('satFiyat')?.focus(); return; }
+    const sitesiyle = !!(p.site && !p.site.dis && p.site.adres && f.site === true);
+    el.classList.add('bekle');
+    try { await ayarBirlestir(p, { 'satis.site': sitesiyle, 'satis.yazi': String(f.yazi || '').trim().slice(0, 400), 'satis.fiyat': fiyat, ...(p.ornek ? { 'satis.acik': true } : {}) }); }
+    catch (e) { bildir(/cancel|denied|reject|closed/i.test(String(e?.message)) ? L('Vazgeçildi; hiçbir şey değişmedi.', 'Cancelled; nothing changed.') : String(e?.message || e)); return odaCiz(false); }
+    if (!p.ornek && !(await satDefterNotu(`sat:${p.isim}:${fiyat}`))) return odaCiz(false);
+    bildir(L('Gönderildi. Zincir bekleniyor…', 'Sent. Waiting for the chain…'));
+    const tamam = await satBekle(p.isim, (s) => s && s.fiyat === fiyat * 1e5);
+    if (tamam) satAkis = null;
+    bildir(tamam ? L(`${p.isim}.nim satılığa çıktı. Peteğin kovanda kırmızı.`, `${p.isim}.nim is for sale. Your cell is red in the hive.`) : L('Zincirde henüz görünmedi. İsmin sahibi olan cüzdanla gönderdiğinden emin ol.', 'Not on chain yet. Make sure you sent it with the wallet that owns the name.'));
+    return odaAcik && secili?.p.isim === p.isim ? odaCiz(false) : null;
+  }
+}
+
+// the "For sale" filter beside the search box: the other cells fade, and a short list opens (all / with a site / name only)
+var satSuz = null;
+function satUyar(p) { return !!p.satis && (satSuz === 'hepsi' || (satSuz === 'site') === !!p.satis.site); }
+function satSuzCiz() {
+  const dug = $('satDug'), liste = $('satListe'); if (!dug || !liste) return;
+  const hepsi = petekler.filter((p) => p.satis);
+  $('sSat').textContent = hepsi.length; dug.classList.toggle('sec', !!satSuz); dug.setAttribute('aria-pressed', satSuz ? 'true' : 'false');
+  motor.suz(satSuz ? satUyar : null);
+  liste.hidden = !satSuz; if (!satSuz) return;
+  const gor = hepsi.filter(satUyar);
+  liste.innerHTML = `<h4>${L('Satılık petekler', 'Cells for sale')}</h4><div class="sl-cip">${[['hepsi', L('Hepsi', 'All')], ['site', L('Sitesi olan', 'With a site')], ['isim', L('Sadece isim', 'Name only')]].map(([k, ad]) => `<button type="button" data-suz="${k}" class="${satSuz === k ? 'sec' : ''}">${ad}</button>`).join('')}</div>`
+    + (gor.length ? gor.map((p) => `<button type="button" class="sl-satir" data-isim="${esc(p.isim)}"><i class="idn">${idSvg.get(p.adres) || ''}</i><span><b>${esc(p.isim)}.nim</b><small>${p.satis.site ? L('sitesiyle', 'with its site') : L('sadece isim', 'name only')}</small></span><em>${sayiYaz(p.satis.fiyat / 1e5)} NIM</em></button>`).join('')
+      : `<p>${L('Bu türde satılık yok.', 'Nothing of this kind is for sale.')}</p>`);
+  liste.querySelectorAll('[data-suz]').forEach((b) => (b.onclick = () => { satSuz = b.dataset.suz; satSuzCiz(); }));
+  liste.querySelectorAll('[data-isim]').forEach((b) => (b.onclick = () => { const h = hucre.find((x) => x.p.isim === b.dataset.isim); if (h) sec(h); }));
+}
+if ($('satDug')) $('satDug').onclick = () => { satSuz = satSuz ? null : 'hepsi'; satSuzCiz(); };
 
 // ---- search
 $('araForm').onsubmit = async (e) => {

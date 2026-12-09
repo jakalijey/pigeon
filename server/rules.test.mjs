@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { buildTable, parseNote, priceOf, isValidName, paymentsFor, parseGift, parseRedeem, giftHash, giftStatus, giftOpen, GIFT_MIN_LEN, parseSub, isValidFullName, parseSubToggle, subsOpen, analyze, parsePrices, weeklyUsage, weekStart } from './rules.mjs';
+import { buildTable, parseNote, priceOf, isValidName, paymentsFor, parseGift, parseRedeem, giftHash, giftStatus, giftOpen, GIFT_MIN_LEN, parseSub, isValidFullName, parseSubToggle, subsOpen, analyze, parsePrices, parseSale, parseUnsale, salesFrom, SALE_MS, parseTransfer, parseTransferCancel, parseAccept, transfersFrom, recipientCode, addressFromBytes, bytesFromAddress, XFER_WAIT_MS, XFER_OPEN_MS, weeklyUsage, weekStart } from './rules.mjs';
 
 const REG = 'NQ31 7GP4 BBVA MCYB D6DG JU0N E1YH RFQ2 G5DB';
 const PRICES = [[1, 100000e5], [2, 1000e5], [3, 500e5], [4, 200e5], [5, 50e5]];
@@ -380,5 +380,366 @@ t('usage per week: at most max weeks, the newest kept; future and missing times 
 t('usage per week: nothing yet is this week, empty', () => {
   assert.deepEqual(weeklyUsage({ now: MON + 5 }), [{ start: MON, names: 0, gifts: 0, payments: 0, payers: 0, nim: 0 }]);
 });
+
+// ---- names for sale: "sat:<name>:<price>" / "satma:<name>" ----
+const T0 = Date.UTC(2026, 11, 9, 12);
+const own = (o) => tx({ note: 'nim:kahve', sender: 'NQ01 AAAA', blockHeight: 100, transactionHash: 'r1', timestamp: T0 - 864e5, ...o });
+const sat = (o) => tx({ note: 'sat:kahve:500', sender: 'NQ01 AAAA', value: 1, blockHeight: 200, transactionHash: 's1', timestamp: T0, ...o });
+const forSale = (txs, now = T0 + 1000) => salesFrom(analyze(txs, opts), now);
+t('sale: note parsing', () => {
+  assert.deepEqual(parseSale(hex('sat:kahve:500')), { name: 'kahve', price: 500e5 });
+  assert.deepEqual(parseSale(hex('sat:lema.lemurblocks:40')), { name: 'lema.lemurblocks', price: 40e5 });
+  assert.deepEqual(parseSale(hex('sat:kahve:999999999')), { name: 'kahve', price: 999999999e5 });
+  for (const bad of ['sat:kahve:0', 'sat:kahve:05', 'sat:kahve:-5', 'sat:kahve:1.5', 'sat:kahve:1e9', 'sat:kahve:1000000000', 'sat:kahve:', 'sat:kahve', 'sat:Kahve:5', 'sat:a..b:5', 'sat:a.b.c:5', 'sat:-kahve:5', 'sat:kahve:5:6', 'SAT:kahve:5', 'sat:kahve:5\nsatma:kahve'])
+    assert.equal(parseSale(hex(bad)), null, bad);
+  assert.equal(parseUnsale(hex('satma:kahve')), 'kahve');
+  assert.equal(parseUnsale(hex('satma:lema.kahve')), 'lema.kahve');
+  assert.equal(parseUnsale(hex('satma:kahve:5')), null);
+  assert.equal(parseSale(hex('satma:kahve')), null);
+  assert.equal(parseNote(hex('sat:kahve:500')), null);
+});
+t('sale: the owner lists a name; price, owner and the 30 days are kept', () => {
+  const s = forSale([own(), sat()]);
+  assert.equal(s.length, 1);
+  assert.deepEqual({ ...s[0] }, { name: 'kahve', price: 500e5, owner: 'NQ01AAAA', height: 200, hash: 's1', since: T0, until: T0 + SALE_MS });
+});
+t('sale: a listing changes no owner and takes no name', () => {
+  const a = analyze([own(), sat(), sat({ note: 'sat:bos:5', transactionHash: 's2' })], opts);
+  assert.equal(a.regs.length, 1);
+  assert.equal(a.regs[0].owner, 'NQ01AAAA');
+  assert.equal(a.sales.size, 1);
+  assert.equal(buildTable([own(), sat()], opts).names.get('kahve').owner, 'NQ01AAAA');
+});
+t('sale: a stranger cannot list, relist or unlist someone else\'s name', () => {
+  assert.equal(forSale([own(), sat({ sender: 'NQ02 BBBB' })]).length, 0);
+  const s = forSale([own(), sat(), sat({ sender: 'NQ02 BBBB', note: 'sat:kahve:1', blockHeight: 210, transactionHash: 's2' }), sat({ sender: 'NQ02 BBBB', note: 'satma:kahve', blockHeight: 220, transactionHash: 's3' })]);
+  assert.equal(s.length, 1);
+  assert.equal(s[0].price, 500e5);
+});
+t('sale: a listing sent before the name was registered does not count', () => {
+  assert.equal(forSale([own({ blockHeight: 300 }), sat({ blockHeight: 200 })]).length, 0);
+  assert.equal(forSale([sat()]).length, 0);
+});
+t('sale: from a vault (HTLC) only a spend the owner signed counts; a redeem by the recipient alone never does', () => {
+  const vault = { senderType: 'htlc', payer: 'NQ77 VVVV' };
+  // Nimiq Pay: both parties sign (early-resolve); after the timeout the owner signs alone
+  assert.equal(forSale([own(), sat({ ...vault, proofType: 'early-resolve' })]).length, 1);
+  assert.equal(forSale([own(), sat({ ...vault, proofType: 'timeout-resolve' })]).length, 1);
+  // a swap partner redeeming with the secret signs alone: not the owner's word
+  assert.equal(forSale([own(), sat({ ...vault, proofType: 'regular-transfer' })]).length, 0);
+  // unknown or missing proof: refused
+  assert.equal(forSale([own(), sat({ ...vault })]).length, 0);
+  assert.equal(forSale([own(), sat({ ...vault, proofType: 'standard' })]).length, 0);
+  assert.equal(forSale([own(), sat({ payer: 'NQ77 VVVV', proofType: 'early-resolve' })]).length, 0);
+  // the same holds for taking a listing down
+  const down = (o) => sat({ note: 'satma:kahve', ...vault, blockHeight: 210, transactionHash: 's2', ...o });
+  assert.equal(forSale([own(), sat(), down({ proofType: 'regular-transfer' })]).length, 1);
+  assert.equal(forSale([own(), sat(), down({})]).length, 1);
+  assert.equal(forSale([own(), sat(), down({ proofType: 'early-resolve' })]).length, 0);
+  // a plain wallet's own transaction (payer = sender) counts as before
+  assert.equal(forSale([own(), sat({ senderType: 'basic', payer: 'NQ01 AAAA' })]).length, 1);
+});
+t('sale: the latest price wins; satma takes it down; listing again works', () => {
+  const again = sat({ note: 'sat:kahve:750', blockHeight: 210, transactionHash: 's2', timestamp: T0 + 5000 });
+  assert.equal(forSale([own(), sat(), again], T0 + 6000)[0].price, 750e5);
+  assert.equal(forSale([again, sat(), own()], T0 + 6000)[0].price, 750e5);
+  const down = sat({ note: 'satma:kahve', blockHeight: 220, transactionHash: 's3', timestamp: T0 + 7000 });
+  assert.equal(forSale([own(), sat(), again, down], T0 + 8000).length, 0);
+  const back = sat({ note: 'sat:kahve:9', blockHeight: 230, transactionHash: 's4', timestamp: T0 + 9000 });
+  assert.equal(forSale([own(), sat(), again, down, back], T0 + 9500)[0].price, 9e5);
+});
+t('sale: same block, the higher hash is the later one', () => {
+  const s = forSale([own(), sat({ transactionHash: 'ff', note: 'sat:kahve:2' }), sat({ transactionHash: '0f', note: 'sat:kahve:1' })]);
+  assert.equal(s[0].price, 2e5);
+});
+t('sale: a listing ends by itself after 30 days; one without a time never shows', () => {
+  assert.equal(forSale([own(), sat()], T0 + SALE_MS - 1).length, 1);
+  assert.equal(forSale([own(), sat()], T0 + SALE_MS).length, 0);
+  assert.equal(forSale([own(), sat({ timestamp: undefined })]).length, 0);
+});
+t('sale: pending, failed or misaddressed listings do not count', () => {
+  assert.equal(forSale([own(), sat({ state: 'pending' })]).length, 0);
+  assert.equal(forSale([own(), sat({ executionResult: false })]).length, 0);
+  assert.equal(forSale([own(), sat({ recipient: 'NQ99 ZZZZ' })]).length, 0);
+});
+t('sale: a sub-name is listed by its own owner, not by the parent owner', () => {
+  const BURN = 'NQ0700000000000000000000000000000000';
+  const sub = tx({ note: 'alt:lema.kahve:' + BURN, sender: 'NQ01 AAAA', blockHeight: 150, transactionHash: 'a5', timestamp: T0 - 1000 });
+  assert.equal(buildTable([own(), sub], opts).names.get('lema.kahve').owner, BURN);
+  assert.equal(forSale([own(), sub, sat({ note: 'sat:lema.kahve:40' })]).length, 0);
+  const s = forSale([own(), sub, sat({ note: 'sat:lema.kahve:40', sender: BURN })]);
+  assert.equal(s.length, 1);
+  assert.equal(s[0].name, 'lema.kahve');
+});
+t('sale: listing does not disturb registration, primary name or sub-names', () => {
+  const txs = [own(), sat(), tx({ note: 'nim:ikinci', sender: 'NQ01 AAAA', blockHeight: 300, transactionHash: 'r2' }), tx({ note: 'ana:ikinci', sender: 'NQ01 AAAA', blockHeight: 310, transactionHash: 'p1' })];
+  const tb = buildTable(txs, opts);
+  assert.equal(tb.names.size, 2);
+  assert.equal(tb.primary.get('NQ01AAAA'), 'ikinci');
+  assert.equal(forSale(txs).length, 1);
+});
+t('sale: several names for sale come oldest first', () => {
+  const txs = [own(), tx({ note: 'nim:cay', sender: 'NQ02 BBBB', blockHeight: 101, transactionHash: 'r2', value: 500e5 }),
+    sat({ blockHeight: 250 }), sat({ note: 'sat:cay:7', sender: 'NQ02 BBBB', blockHeight: 240, transactionHash: 's0' })];
+  assert.deepEqual(forSale(txs).map((x) => x.name), ['cay', 'kahve']);
+});
+
+// ---- the owner's word from a vault (HTLC): only a spend the owner signed speaks for them ----
+const kasa = (proofType) => ({ senderType: 'htlc', payer: 'NQ77 VVVV', ...(proofType ? { proofType } : {}) });
+t('vault: a Nimiq Pay spend (early-resolve) registers, chooses the display name and gives sub-names as before', () => {
+  const txs = [
+    tx({ note: 'nim:kahve', sender: 'NQ01 AAAA', blockHeight: 100, transactionHash: 'r1', ...kasa('early-resolve') }),
+    tx({ note: 'nim:ikinci', sender: 'NQ01 AAAA', blockHeight: 110, transactionHash: 'r2', ...kasa('timeout-resolve') }),
+    tx({ note: 'ana:ikinci', sender: 'NQ01 AAAA', blockHeight: 120, transactionHash: 'p1', value: 1, ...kasa('early-resolve') }),
+    tx({ note: 'altac:kahve', sender: 'NQ01 AAAA', blockHeight: 130, transactionHash: 'o1', value: 1, ...kasa('early-resolve') }),
+    tx({ note: 'alt:lema.kahve', sender: 'NQ02 BBBB', blockHeight: 140, transactionHash: 'c1', value: 1, ...kasa('early-resolve') }),
+    tx({ note: 'alt:usta.kahve', sender: 'NQ01 AAAA', blockHeight: 150, transactionHash: 'g1', value: 1, ...kasa('early-resolve') }),
+  ];
+  const a = analyze(txs, opts), tb = buildTable(txs, opts);
+  assert.deepEqual([...tb.names.keys()], ['kahve', 'ikinci', 'lema.kahve', 'usta.kahve']);
+  assert.equal(tb.primary.get('NQ01AAAA'), 'ikinci');
+  assert.ok(a.openSubs.has('kahve'));
+  assert.equal(tb.names.get('lema.kahve').owner, 'NQ02BBBB');
+});
+t('vault: a redeem by the recipient alone never chooses a display name, opens or gives sub-names', () => {
+  const base = [tx({ note: 'nim:kahve', sender: 'NQ01 AAAA', blockHeight: 100, transactionHash: 'r1' }), tx({ note: 'nim:ikinci', sender: 'NQ01 AAAA', blockHeight: 110, transactionHash: 'r2' })];
+  for (const proof of ['regular-transfer', undefined, 'standard']) {
+    const k = kasa(proof);
+    const txs = [...base,
+      tx({ note: 'ana:ikinci', sender: 'NQ01 AAAA', blockHeight: 120, transactionHash: 'p1', value: 1, ...k }),
+      tx({ note: 'altac:kahve', sender: 'NQ01 AAAA', blockHeight: 130, transactionHash: 'o1', value: 1, ...k }),
+      tx({ note: 'alt:destek.kahve:NQ0700000000000000000000000000000000', sender: 'NQ01 AAAA', blockHeight: 140, transactionHash: 'g1', value: 1, ...k }),
+      tx({ note: 'alt:kendim.kahve', sender: 'NQ01 AAAA', blockHeight: 150, transactionHash: 'g2', value: 1, ...k }),
+    ];
+    const a = analyze(txs, opts), tb = buildTable(txs, opts);
+    assert.equal(tb.primary.get('NQ01AAAA'), 'kahve', String(proof));
+    assert.ok(!a.openSubs.has('kahve'), String(proof));
+    assert.deepEqual([...tb.names.keys()], ['kahve', 'ikinci'], String(proof));
+  }
+});
+t('vault: a redeem by the recipient alone cannot close open sub-names or claim one in the owner\'s name', () => {
+  const txs = [
+    tx({ note: 'nim:kahve', sender: 'NQ01 AAAA', blockHeight: 100, transactionHash: 'r1' }),
+    tx({ note: 'altac:kahve', sender: 'NQ01 AAAA', blockHeight: 110, transactionHash: 'o1', value: 1 }),
+    tx({ note: 'altkapa:kahve', sender: 'NQ01 AAAA', blockHeight: 120, transactionHash: 'o2', value: 1, ...kasa('regular-transfer') }),
+    tx({ note: 'alt:sahte.kahve', sender: 'NQ02 BBBB', blockHeight: 130, transactionHash: 'c1', value: 1, ...kasa('regular-transfer') }),
+  ];
+  const a = analyze(txs, opts);
+  assert.ok(a.openSubs.has('kahve'));
+  assert.deepEqual(a.regs.map((r) => r.name), ['kahve']);
+});
+t('vault: a paid registration by the recipient alone still registers, but never becomes the display name unasked', () => {
+  const txs = [tx({ note: 'nim:hediye', sender: 'NQ01 AAAA', blockHeight: 100, transactionHash: 'r1', ...kasa('regular-transfer') })];
+  const tb = buildTable(txs, opts);
+  assert.equal(tb.names.get('hediye').owner, 'NQ01AAAA');
+  assert.equal(tb.names.get('hediye').given, true);
+  assert.equal(tb.primary.get('NQ01AAAA'), undefined);
+  // the owner may choose it later with their own signature
+  const sonra = [...txs, tx({ note: 'ana:hediye', sender: 'NQ01 AAAA', blockHeight: 120, transactionHash: 'p1', value: 1 })];
+  assert.equal(buildTable(sonra, opts).primary.get('NQ01AAAA'), 'hediye');
+});
+t('vault: a gift code is not spent by a redeem the owner did not sign', () => {
+  const kod = 'KUS-2026', until = '20991231';
+  const kampanya = tx({ sender: REG, recipient: 'NQ0700000000000000000000000000000000', note: `hediye:${giftHash(kod)}:1:${until}`, blockHeight: 50, transactionHash: 'k1', value: 1 });
+  const sahte = tx({ note: `nim:bedava:${kod}`, sender: 'NQ01 AAAA', blockHeight: 100, transactionHash: 'x1', value: 1, ...kasa('regular-transfer') });
+  const gercek = tx({ note: `nim:bedava:${kod}`, sender: 'NQ02 BBBB', blockHeight: 110, transactionHash: 'x2', value: 1, ...kasa('early-resolve') });
+  const tb = buildTable([kampanya, sahte, gercek], opts);
+  assert.equal(tb.names.get('bedava').owner, 'NQ02BBBB');
+});
+
+// ---- transfer: "ver:<name>:<to>" (owner) -> wait -> "al:<name>" (recipient) ----
+{
+const A = 'NQ89 0SP0 5SR6 6YTB L76X RYYU L2CC FV2V M9R3', B = 'NQ39 79PC JM4L N7JR PF8M EASA 7N0T BDFG AL76', C = 'NQ44 XGY3 JVJT U1X2 XHBS 6852 GMFG TB1M K6X5';
+const cA = compact(A), cB = compact(B), cC = compact(C);
+const H = 3600e3, D = 864e5;
+const reg1 = (o) => tx({ note: 'nim:kahve', sender: A, blockHeight: 100, transactionHash: 'r1', timestamp: T0 - D, ...o });
+const ver = (o) => tx({ note: 'ver:kahve:' + recipientCode(B), sender: A, value: 1, blockHeight: 200, transactionHash: 'v1', timestamp: T0, ...o });
+const al = (o) => tx({ note: 'al:kahve', sender: B, value: 1, blockHeight: 300, transactionHash: 'w1', timestamp: T0 + XFER_WAIT_MS, ...o });
+const ownerOf = (txs, name = 'kahve') => buildTable(txs, opts).names.get(name)?.owner;
+t('transfer: address bytes, the recipient code and the note parse both ways', () => {
+  for (const a of [A, B, C, REG, 'NQ0700000000000000000000000000000000']) {
+    const code = recipientCode(a);
+    assert.equal(code.length, 27);
+    assert.equal(addressFromBytes(Buffer.from(code, 'base64url')), compact(a));
+    assert.deepEqual([...bytesFromAddress(a)], [...Buffer.from(code, 'base64url')]);
+  }
+  assert.equal(recipientCode('NQ00 AAAA'), null);
+  assert.equal(recipientCode(A.replace('M9R3', 'M9R4')), null);
+  assert.deepEqual(parseTransfer(hex('ver:kahve:' + recipientCode(B))), { name: 'kahve', to: cB });
+  assert.deepEqual(parseTransfer(hex('ver:lema.kahve:' + recipientCode(B))), { name: 'lema.kahve', to: cB });
+  const longest = 'ver:' + 'a'.repeat(32) + ':' + recipientCode(B);
+  assert.equal(Buffer.byteLength(longest), 64);
+  assert.equal(parseTransfer(hex(longest)).name, 'a'.repeat(32));
+  const code = recipientCode(B);
+  for (const bad of ['ver:kahve:' + code.slice(1), 'ver:kahve:' + code + 'A', 'ver:kahve:' + code.slice(0, 26) + '!', 'ver:Kahve:' + code, 'ver:kahve', 'ver:kahve:', 'ver:kahve:' + cB, 'ver:a..b:' + code, 'VER:kahve:' + code, 'ver:kahve:' + code + ':x'])
+    assert.equal(parseTransfer(hex(bad)), null, bad);
+  // one spelling per address: the last character carries two unused bits that must be zero
+  const last = code.at(-1), alt = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+  const twin = code.slice(0, 26) + alt[alt.indexOf(last) ^ 1];
+  assert.equal(parseTransfer(hex('ver:kahve:' + twin)), null);
+  assert.equal(parseTransferCancel(hex('vazgec:kahve')), 'kahve');
+  assert.equal(parseTransferCancel(hex('vazgec:kahve:x')), null);
+  assert.equal(parseAccept(hex('al:kahve')), 'kahve');
+  assert.equal(parseAccept(hex('al:lema.kahve')), 'lema.kahve');
+  assert.equal(parseAccept(hex('alt:lema.kahve')), null);
+  assert.equal(parseAccept(hex('al:kahve:1')), null);
+  assert.equal(parseSub(hex('al:kahve')), null);
+  assert.equal(parseSubToggle(hex('al:kahve')), null);
+});
+t('transfer: the owner offers, the recipient accepts after the wait, the name moves', () => {
+  const txs = [reg1(), ver(), al()];
+  assert.equal(ownerOf(txs), cB);
+  const r = buildTable(txs, opts).names.get('kahve');
+  assert.deepEqual(r.moved, { from: cA, time: T0 + XFER_WAIT_MS, height: 300, hash: 'w1', count: 1 });
+  assert.equal(r.hash, 'r1');
+  assert.equal(analyze(txs, opts).offers.size, 0);
+});
+t('transfer: an offer alone moves nothing; it shows as open with its window', () => {
+  const txs = [reg1(), ver()];
+  assert.equal(ownerOf(txs), cA);
+  const open = transfersFrom(analyze(txs, opts), T0 + 1000);
+  assert.deepEqual(open, [{ name: 'kahve', from: cA, to: cB, since: T0, acceptFrom: T0 + XFER_WAIT_MS, until: T0 + XFER_OPEN_MS, hash: 'v1' }]);
+  assert.equal(transfersFrom(analyze(txs, opts), T0 + XFER_OPEN_MS + 1).length, 0);
+});
+t('transfer: accepting too early or too late does nothing', () => {
+  assert.equal(ownerOf([reg1(), ver(), al({ timestamp: T0 + XFER_WAIT_MS - 1 })]), cA);
+  assert.equal(ownerOf([reg1(), ver(), al({ timestamp: T0 + 1000 })]), cA);
+  assert.equal(ownerOf([reg1(), ver(), al({ timestamp: T0 + XFER_OPEN_MS + 1 })]), cA);
+  assert.equal(ownerOf([reg1(), ver(), al({ timestamp: T0 + XFER_OPEN_MS })]), cB);
+  // an early try does not spoil a later, valid one
+  assert.equal(ownerOf([reg1(), ver(), al({ timestamp: T0 + H, blockHeight: 250, transactionHash: 'w0' }), al()]), cB);
+  assert.equal(ownerOf([reg1(), ver(), al({ timestamp: undefined })]), cA);
+});
+t('transfer: only the wallet the offer names can accept', () => {
+  assert.equal(ownerOf([reg1(), ver(), al({ sender: C })]), cA);
+  assert.equal(ownerOf([reg1(), ver(), al({ sender: A })]), cA);
+  assert.equal(ownerOf([reg1(), al()]), cA);
+});
+t('transfer: only the owner can offer; a stranger\'s offer or cancel does nothing', () => {
+  assert.equal(ownerOf([reg1(), ver({ sender: C, note: 'ver:kahve:' + recipientCode(C) }), al({ sender: C })]), cA);
+  assert.equal(ownerOf([reg1(), ver({ sender: B }), al()]), cA);
+  // a stranger cannot cancel the owner's offer
+  assert.equal(ownerOf([reg1(), ver(), tx({ note: 'vazgec:kahve', sender: C, blockHeight: 210, transactionHash: 'x1', timestamp: T0 + H }), al()]), cB);
+  // nor replace it with one to themselves
+  assert.equal(ownerOf([reg1(), ver(), ver({ sender: C, note: 'ver:kahve:' + recipientCode(C), blockHeight: 210, transactionHash: 'v2', timestamp: T0 + H }), al()]), cB);
+});
+t('transfer: the owner takes an offer back; a newer offer replaces the older one and restarts the wait', () => {
+  const back = tx({ note: 'vazgec:kahve', sender: A, value: 1, blockHeight: 210, transactionHash: 'x1', timestamp: T0 + H });
+  assert.equal(ownerOf([reg1(), ver(), back, al()]), cA);
+  assert.equal(transfersFrom(analyze([reg1(), ver(), back], opts), T0 + 2 * H).length, 0);
+  const toC = ver({ note: 'ver:kahve:' + recipientCode(C), blockHeight: 220, transactionHash: 'v2', timestamp: T0 + 2 * H });
+  assert.equal(ownerOf([reg1(), ver(), toC, al()]), cA);                                                       // B's offer is gone
+  assert.equal(ownerOf([reg1(), ver(), toC, al({ sender: C, timestamp: T0 + XFER_WAIT_MS })]), cA);            // C must wait from the NEW offer
+  assert.equal(ownerOf([reg1(), ver(), toC, al({ sender: C, timestamp: T0 + 2 * H + XFER_WAIT_MS })]), cC);
+  // offering the same recipient again also restarts the wait
+  const again = ver({ blockHeight: 230, transactionHash: 'v3', timestamp: T0 + 6 * H });
+  assert.equal(ownerOf([reg1(), ver(), again, al()]), cA);
+  assert.equal(ownerOf([reg1(), ver(), again, al({ timestamp: T0 + 6 * H + XFER_WAIT_MS })]), cB);
+});
+t('transfer: an offer to oneself, for an unregistered name or without a time does nothing', () => {
+  assert.equal(analyze([reg1(), ver({ note: 'ver:kahve:' + recipientCode(A) })], opts).offers.size, 0);
+  assert.equal(analyze([ver()], opts).offers.size, 0);
+  assert.equal(analyze([reg1(), ver({ timestamp: undefined })], opts).offers.size, 0);
+  assert.equal(analyze([reg1({ blockHeight: 500 }), ver()], opts).offers.size, 0);
+});
+t('transfer: pending, failed or misaddressed notes do not count', () => {
+  assert.equal(ownerOf([reg1(), ver({ state: 'pending' }), al()]), cA);
+  assert.equal(ownerOf([reg1(), ver({ executionResult: false }), al()]), cA);
+  assert.equal(ownerOf([reg1(), ver({ recipient: B }), al()]), cA);
+  assert.equal(ownerOf([reg1(), ver(), al({ state: 'pending' })]), cA);
+  assert.equal(ownerOf([reg1(), ver(), al({ executionResult: false })]), cA);
+  assert.equal(ownerOf([reg1(), ver(), al({ recipient: A })]), cA);
+});
+t('transfer: from a vault only a spend its owner signed can offer, cancel or accept', () => {
+  const kasaA = (p) => ({ senderType: 'htlc', payer: 'NQ77 VVVV', ...(p ? { proofType: p } : {}) });
+  assert.equal(ownerOf([reg1(), ver(kasaA('regular-transfer')), al()]), cA);
+  assert.equal(ownerOf([reg1(), ver(kasaA()), al()]), cA);
+  assert.equal(ownerOf([reg1(), ver(kasaA('early-resolve')), al()]), cB);
+  assert.equal(ownerOf([reg1(), ver(), al(kasaA('regular-transfer'))]), cA);
+  assert.equal(ownerOf([reg1(), ver(), al(kasaA('early-resolve'))]), cB);
+  assert.equal(ownerOf([reg1(), ver(), al(kasaA('timeout-resolve'))]), cB);
+  const back = (p) => tx({ note: 'vazgec:kahve', sender: A, value: 1, blockHeight: 210, transactionHash: 'x1', timestamp: T0 + H, ...kasaA(p) });
+  assert.equal(ownerOf([reg1(), ver(), back('regular-transfer'), al()]), cB);
+  assert.equal(ownerOf([reg1(), ver(), back('early-resolve'), al()]), cA);
+});
+t('transfer: once the name has moved, the old owner has no say and an old offer is dead', () => {
+  const moved = [reg1(), ver(), al()];
+  // the old owner cannot offer, list, cancel or pick it any more
+  const later = (note, o) => tx({ note, sender: A, value: 1, blockHeight: 400, transactionHash: 'z1', timestamp: T0 + 2 * D, ...o });
+  assert.equal(analyze([...moved, later('ver:kahve:' + recipientCode(C))], opts).offers.size, 0);
+  assert.equal(salesFrom(analyze([...moved, later('sat:kahve:5')], opts), T0 + 2 * D + 1).length, 0);
+  assert.equal(buildTable([...moved, later('ana:kahve')], opts).primary.get(cA), undefined);
+  assert.ok(!analyze([...moved, later('altac:kahve')], opts).openSubs.has('kahve'));
+  assert.equal(buildTable([...moved, later('alt:usta.kahve')], opts).names.has('usta.kahve'), false);
+  // a second accept of the same offer does nothing; the new owner can move it on
+  assert.equal(ownerOf([...moved, al({ blockHeight: 310, transactionHash: 'w2', timestamp: T0 + XFER_WAIT_MS + 1 })]), cB);
+  const on = [...moved, tx({ note: 'ver:kahve:' + recipientCode(C), sender: B, value: 1, blockHeight: 400, transactionHash: 'v9', timestamp: T0 + 2 * D }),
+    tx({ note: 'al:kahve', sender: C, value: 1, blockHeight: 500, transactionHash: 'w9', timestamp: T0 + 2 * D + XFER_WAIT_MS })];
+  assert.equal(ownerOf(on), cC);
+  assert.equal(buildTable(on, opts).names.get('kahve').moved.count, 2);
+});
+t('transfer: nobody can register a moved name again; first registration still wins', () => {
+  const again = tx({ note: 'nim:kahve', sender: C, blockHeight: 400, transactionHash: 'r9', timestamp: T0 + 2 * D });
+  assert.equal(ownerOf([reg1(), ver(), al(), again]), cB);
+  assert.equal(analyze([reg1(), ver(), al(), again], opts).regs.length, 1);
+});
+t('transfer: the price tag, open sub-names and the old owner\'s display-name choice end with the move', () => {
+  const pre = [reg1(),
+    tx({ note: 'nim:ikinci', sender: A, blockHeight: 110, transactionHash: 'r2', timestamp: T0 - D + 1 }),
+    tx({ note: 'ana:kahve', sender: A, value: 1, blockHeight: 120, transactionHash: 'p1', timestamp: T0 - D + 2 }),
+    tx({ note: 'altac:kahve', sender: A, value: 1, blockHeight: 130, transactionHash: 'o1', timestamp: T0 - D + 3 }),
+    tx({ note: 'alt:lema.kahve', sender: C, value: 1, blockHeight: 140, transactionHash: 'c1', timestamp: T0 - D + 4 }),
+    tx({ note: 'sat:kahve:500', sender: A, value: 1, blockHeight: 150, transactionHash: 's1', timestamp: T0 - 1000 })];
+  const before = analyze(pre, opts);
+  assert.equal(salesFrom(before, T0).length, 1);
+  assert.ok(before.openSubs.has('kahve'));
+  assert.equal(buildTable(pre, opts).primary.get(cA), 'kahve');
+  const txs = [...pre, ver(), al()], a = analyze(txs, opts), tb = buildTable(txs, opts);
+  assert.equal(salesFrom(a, T0 + D).length, 0);
+  assert.ok(!a.openSubs.has('kahve'));
+  assert.equal(tb.primary.get(cA), 'ikinci');                 // the old owner falls back to a name they still hold
+  assert.equal(tb.names.get('lema.kahve').owner, cC);         // a sub-name already given stays with its owner
+  // the new owner opens sub-names and gives one
+  const more = [...txs, tx({ note: 'alt:usta.kahve', sender: B, value: 1, blockHeight: 400, transactionHash: 'g9', timestamp: T0 + 2 * D })];
+  assert.equal(buildTable(more, opts).names.get('usta.kahve').owner, cB);
+});
+t('transfer: a name that arrives shows for its new owner only when they have no name of their own', () => {
+  // B has no name: kahve becomes B's name
+  assert.equal(buildTable([reg1(), ver(), al()], opts).primary.get(cB), 'kahve');
+  // B already has a name, registered LATER than kahve: it stays B's display name
+  const own = tx({ note: 'nim:benim', sender: B, blockHeight: 150, transactionHash: 'r5', timestamp: T0 - 1000 });
+  const tb = buildTable([reg1(), own, ver(), al()], opts);
+  assert.equal(tb.primary.get(cB), 'benim');
+  assert.equal(tb.names.get('kahve').owner, cB);
+  // B chooses it with their own note
+  const pick = tx({ note: 'ana:kahve', sender: B, value: 1, blockHeight: 400, transactionHash: 'p9', timestamp: T0 + 2 * D });
+  assert.equal(buildTable([reg1(), own, ver(), al(), pick], opts).primary.get(cB), 'kahve');
+  // the old owner is left without a name
+  assert.equal(tb.primary.get(cA), undefined);
+});
+t('transfer: a sub-name moves by its own owner\'s offer, not by the parent owner\'s', () => {
+  const sub = tx({ note: 'alt:lema.kahve:' + cC, sender: A, value: 1, blockHeight: 150, transactionHash: 'a5', timestamp: T0 - 1000 });
+  const byParent = [reg1(), sub, ver({ note: 'ver:lema.kahve:' + recipientCode(B) }), al({ note: 'al:lema.kahve' })];
+  assert.equal(ownerOf(byParent, 'lema.kahve'), cC);
+  const byOwner = [reg1(), sub, ver({ sender: C, note: 'ver:lema.kahve:' + recipientCode(B) }), al({ note: 'al:lema.kahve' })];
+  assert.equal(ownerOf(byOwner, 'lema.kahve'), cB);
+  assert.equal(ownerOf(byOwner, 'kahve'), cA);
+  assert.equal(buildTable(byOwner, opts).primary.get(cB), 'lema.kahve');   // accepted by B, so it may show when B has no other name
+});
+t('transfer: the order on chain decides, not the order the transactions arrive in', () => {
+  const txs = [al(), ver(), reg1()];
+  assert.equal(ownerOf(txs), cB);
+  // an accept in an earlier block than the offer does nothing
+  assert.equal(ownerOf([reg1(), ver({ blockHeight: 300 }), al({ blockHeight: 200 })]), cA);
+});
+t('transfer: registration, gifts, prices and sales of other names are untouched', () => {
+  const others = [tx({ note: 'nim:cay', sender: C, blockHeight: 101, transactionHash: 'r3', timestamp: T0 - D, value: 500e5 }),
+    tx({ note: 'sat:cay:7', sender: C, value: 1, blockHeight: 160, transactionHash: 's3', timestamp: T0 - 500 })];
+  const a = analyze([reg1(), ...others, ver(), al()], opts);
+  assert.deepEqual(a.regs.map((r) => [r.name, r.owner]), [['kahve', cB], ['cay', cC]]);
+  assert.deepEqual(salesFrom(a, T0 + D).map((s) => s.name), ['cay']);
+});
+
+}
 
 console.log(`${n} tests passed`);
