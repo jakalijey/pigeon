@@ -43,7 +43,7 @@ const log = (...a) => console.log(new Date().toISOString(), ...a);
 
 // any address can be asked for: at most TX_MAX of its newest transactions are read
 const TX_MAX = Number(process.env.TX_MAX) || 5000;
-// A9 (04.12.2026): the cache key used the caller's exact `since`, so since=1,2,3,... filled memory with copies of the same
+// The cache key once used the caller's exact `since`, so since=1,2,3,... filled memory with copies of the same
 // history (up to TX_MAX each) until the container died. Now `since` is rounded down to a 1-hour block bucket for the key
 // and the exact value is applied as a filter; the whole cache also holds at most CACHE_TX_MAX transactions.
 const cache = new Map();
@@ -152,7 +152,7 @@ http.createServer(async (req, res) => {
       if (p === '/api/names') return send(res, 200, registry.list().map((r) => ({ ...r, address: pretty(r.address), subs: r.subs.map(pretty) })));
 
       // names their owners put up for sale ("sat:<name>:<price>" on chain); price in luna, the listing ends at `until`
-      if (p === '/api/sales') return send(res, 200, (registry.forSale?.() || []).map((r) => ({ ...r, address: pretty(r.address) })));
+      if (p === '/api/sales') return send(res, 200, (registry.forSale?.() || []).map((r) => ({ ...r, address: pretty(r.address), ...(r.reserved ? { reserved: { ...r.reserved, by: pretty(r.reserved.by) } } : {}) })));
       // open transfer offers of a wallet: names offered TO it (it may accept from `acceptFrom` until `until`) and names it offered to others
       if ((m = p.match(/^\/api\/transfers\/([0-9A-Za-z %]{36,80})$/)) && isAddress(compact(decodeURIComponent(m[1])))) {
         const t = registry.transfersOf?.(compact(decodeURIComponent(m[1]))) || { incoming: [], outgoing: [] };
@@ -169,7 +169,7 @@ http.createServer(async (req, res) => {
       if ((m = p.match(/^\/api\/name\/([^/]{1,64})$/))) {
         const r = registry.lookup(decodeURIComponent(m[1]).toLowerCase().replace(/\.nim$/, ''));
         if (!r) return send(res, 200, { closed: true });
-        return send(res, 200, r.address ? { ...r, address: pretty(r.address), ...(r.transfer ? { transfer: { ...r.transfer, to: pretty(r.transfer.to), toName: nameOf(r.transfer.to) } } : {}), ...(r.moved ? { moved: { ...r.moved, from: pretty(r.moved.from) } } : {}) } : r);
+        return send(res, 200, r.address ? { ...r, address: pretty(r.address), ...(r.sale?.reserved ? { sale: { ...r.sale, reserved: { ...r.sale.reserved, by: pretty(r.sale.reserved.by) } } } : {}), ...(r.transfer ? { transfer: { ...r.transfer, to: pretty(r.transfer.to), toName: nameOf(r.transfer.to) } } : {}), ...(r.moved ? { moved: { ...r.moved, from: pretty(r.moved.from) } } : {}) } : r);
       }
       if ((m = p.match(/^\/api\/address\/([0-9A-Za-z %]{36,80})$/)) && isAddress(compact(decodeURIComponent(m[1])))) {
         const a = compact(decodeURIComponent(m[1]));

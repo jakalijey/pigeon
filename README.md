@@ -74,7 +74,18 @@ An owner can put a price tag on a name they hold. It is a 1 luna transaction to 
 - `sat:pigeon:500`: `pigeon.nim` is for sale at 500 NIM (whole NIM). A newer tag replaces the older one.
 - `satma:pigeon`: the tag comes down.
 
-A tag is public and moves nothing: no name and no money. It comes down by itself after 30 days. Pigeon lists the names for sale (with a site in Hive, or the name alone), and Hive paints their cells red. In Hive the owner also says, in signed settings, whether an uploaded site is sold together with the name and adds a short sales text; both count only while they name the same price as the tag on chain. Buying a listed name inside Pigeon is the next step (see the roadmap); until then a tag is a shop window.
+A tag by itself moves nothing: no name and no money. It comes down by itself after 30 days. Pigeon lists the names for sale (with a site in Hive, or the name alone), and Hive paints their cells red. In Hive the owner also says, in signed settings, whether an uploaded site is sold together with the name and adds a short sales text; both count only while they name the same price as the tag on chain.
+
+### Buying a listed name
+
+A listed name is bought in two payments, both sent by the buyer straight to the seller's wallet. The registry only reads them; nobody holds the money in between.
+
+- `ayir:pigeon:500` with the deposit (2% of the price, 1 NIM at least): reserves `pigeon.nim` for 30 minutes. The note names the price the buyer saw; if the tag shows any other price, nothing is reserved. The deposit is part of the price and is not returned, so holding a name without buying it is never free.
+- `bedel:pigeon` with the rest: when deposit and payments reach the price, the name moves to the buyer.
+
+While a reservation runs, nobody else can reserve the name, and the seller cannot change the price, take the tag down or offer the name to someone else. After the 30 minutes a late payment still counts as long as nobody reserved after it and the same owner still shows the same price; otherwise it is a plain payment to the seller. A name with an open transfer offer cannot be reserved. Someone who loses a race for the same name loses the deposit, never the price; Pigeon checks who holds the reservation before it asks for the rest.
+
+To read these payments, the registry also follows the incoming transactions of every wallet that has put a name of its own up for sale, from the block of its first listing on.
 
 ### Giving a name to someone
 
@@ -89,7 +100,7 @@ In Hive the old owner's session, signed settings, own-server link and custom dom
 
 ### Whose word counts
 
-Notes that speak for an owner (`ana`, `alt`, `altac`, `altkapa`, `sat`, `satma`, `ver`, `vazgec`, `al`) count only when the transaction carries that wallet's own signature. From a plain wallet that is every transaction. From a vault (an HTLC, which is what Nimiq Pay pays from) it is a spend the vault's owner signed: `early-resolve`, which is how Nimiq Pay spends, or `timeout-resolve`. A vault's recipient redeeming alone (`regular-transfer`, for example a swap partner) can still pay for a name, which then goes to the vault's owner without becoming their primary name unasked, but it never speaks for the owner.
+Notes that speak for a wallet (`ana`, `alt`, `altac`, `altkapa`, `sat`, `satma`, `ver`, `vazgec`, `al`, and a buyer's `ayir` and `bedel`) count only when the transaction carries that wallet's own signature. From a plain wallet that is every transaction. From a vault (an HTLC, which is what Nimiq Pay pays from) it is a spend the vault's owner signed: `early-resolve`, which is how Nimiq Pay spends, or `timeout-resolve`. A vault's recipient redeeming alone (`regular-transfer`, for example a swap partner) can still pay for a name, which then goes to the vault's owner without becoming their primary name unasked, but it never speaks for the owner.
 
 ### Gifts
 
@@ -144,10 +155,10 @@ Then open `http://127.0.0.1:5290` in a browser to look around. Sending needs Nim
 
 | Method | Path | Returns |
 |---|---|---|
-| GET | `/api/registry` | registry address, prices, number of names, chain head, `saleDays`, `transferWaitHours`, `transferOpenDays` |
+| GET | `/api/registry` | registry address, prices, number of names, chain head, `saleDays`, `holdMinutes`, `transferWaitHours`, `transferOpenDays` |
 | GET | `/api/stats` | public usage: names, owners, requests, paid requests, splits, distinct payers, NIM paid; `weeks`: new names (gift names apart), payments, distinct payers and NIM per week (weeks start on Monday 00:00 UTC, the last 12) |
 | GET | `/api/names` | all registered names, with their sub-name owners, `gift: true` for a name registered free (a gift code or a gift from the registry), `sale` (price in luna, `until`) for a name on sale and `moved` (time) for one that changed hands |
-| GET | `/api/sales` | names for sale right now: name, owner address, price in luna, `since`, `until`, the listing transaction |
+| GET | `/api/sales` | names for sale right now: name, owner address, price and `deposit` in luna, `since`, `until`, the listing transaction, and `reserved` (by whom, until when, paid so far) while a buyer holds it |
 | GET | `/api/transfers/:address` | open transfer offers of a wallet: `incoming` (names offered to it, with `acceptFrom` and `until`) and `outgoing` |
 | GET | `/api/name/:name` | owner address (plus `sale`, an open `transfer` offer and `moved` when they apply), or `free` with price, `reserved`, `invalid` |
 | GET | `/api/address/:address` | the name an address shows (`name`) and every name it owns (`names`) |
@@ -164,7 +175,7 @@ Then open `http://127.0.0.1:5290` in a browser to look around. Sending needs Nim
 
 Amounts are in luna (1 NIM = 100,000 luna).
 
-The note words come from Turkish: `alt` = sub-name, `altac` / `altkapa` = open / close sub-names, `hediye` = gift, `ode` = pay, `ana` = the main name an address shows, `fiyat` = price, `sat` / `satma` = sell / do not sell, `ver` = give, `vazgec` = give up, `al` = take. They stay as they are because names already registered on chain use them.
+The note words come from Turkish: `alt` = sub-name, `altac` / `altkapa` = open / close sub-names, `hediye` = gift, `ode` = pay, `ana` = the main name an address shows, `fiyat` = price, `sat` / `satma` = sell / do not sell, `ver` = give, `vazgec` = give up, `al` = take, `ayir` = set aside, `bedel` = the price paid. They stay as they are because names already registered on chain use them.
 
 ## Hive: a home for every name
 
@@ -198,7 +209,7 @@ Pigeon keeps growing after the competition. Shipped items are struck through wit
 **December 2026: Names that move**
 - ~~Transfer a name to another address.~~ Done in 0.14.0 (9 December 2026), a day early: the owner offers, the recipient accepts after 12 hours; only the acceptance moves the name.
 - ~~List a name for sale at a price.~~ Done in 0.14.0 (9 December 2026): the owner's price tag on chain, a "Names for sale" shelf in Pigeon, red cells and a For sale filter in Hive, with or without the site.
-- Buy a listed name inside Pigeon, paid wallet to wallet: the buyer reserves the name, then pays the seller directly, and that payment moves the name. Pigeon never holds the money. Target: 28 December 2026 (the listing shipped early; the paying step moved from 17 December so it can be tested with real payments first).
+- ~~Buy a listed name inside Pigeon, paid wallet to wallet.~~ Done in 0.15.0 (9 December 2026): the buyer reserves the name with a small deposit, then pays the rest; both go straight to the seller and the last payment moves the name. Pigeon never holds the money.
 - Fair registration: commit and reveal, so a pending registration cannot be copied, and automatic refunds for losing payments. Target: 31 December 2026.
 
 **January 2027: Money together**

@@ -1384,8 +1384,9 @@ function satisKart(p) {
   return `<div class="a-satis"><div class="st-ust"><span class="st-etiket">${L('SATILIK', 'FOR SALE')}</span><b>${satisTur(s)}</b><span class="st-fiyat">${sayiYaz(s.fiyat / 1e5)} <small>NIM</small></span></div>
     ${s.yazi ? `<p class="st-yazi">${esc(s.yazi)}</p>` : ''}
     <ul>${gecer.map((g) => `<li>${L('Alıcıya geçer: ', 'Goes to the buyer: ')}<b>${g}</b></li>`).join('')}${gitmez ? `<li class="yok">${gitmez}</li>` : ''}</ul>
-    <button class="a-btn st-al" type="button" disabled>${L('Satın alma yakında', 'Buying opens soon')}</button>
-    <small>${L(`Fiyatı sahibi koydu; zincirde, sahibinin imzasıyla yazılı. ${satisGun(s)} gün sonra kendiliğinden kalkar. Para Hive'da durmaz.`, `The owner set this price; it is on chain under the owner's signature. It comes down by itself in ${satisGun(s)} days. Hive never holds money.`)}</small></div>`;
+    ${s.ayrildi > Date.now() ? `<button class="a-btn st-al bekle" type="button" disabled>${L(`Ayrıldı · ${Math.max(1, Math.ceil((s.ayrildi - Date.now()) / 60e3))} dk`, `Reserved · ${Math.max(1, Math.ceil((s.ayrildi - Date.now()) / 60e3))} min`)}</button>`
+      : p.ornek ? '' : `<a class="a-btn st-al" href="https://pigeon.heylogram.com/#b=${encodeURIComponent(p.isim)}" target="_blank" rel="noopener">${L('Güvercin’de satın al', 'Buy in Pigeon')}</a>`}
+    <small>${L(`Fiyatı sahibi koydu; zincirde, sahibinin imzasıyla yazılı. Alıcı önce küçük bir kaporayla ayırır, sonra kalanı öder; ikisi de doğrudan sahibinin cüzdanına gider, para Hive'da durmaz. Etiket ${satisGun(s)} gün sonra kendiliğinden kalkar.`, `The owner set this price; it is on chain under the owner's signature. A buyer reserves with a small deposit, then pays the rest; both go straight to the owner's wallet and Hive never holds money. The tag comes down by itself in ${satisGun(s)} days.`)}</small></div>`;
 }
 
 var satAkis = null, defterAdres = null;   // the owner's answers on the Sell tab, kept while they move between steps
@@ -1395,7 +1396,7 @@ function satHtml(d) {
   const p = d.p, s = p.satis, f = satAkisAl(p);
   const zip = !!(p.site && !p.site.dis && p.site.adres), dis = !!p.site?.dis, veriVar = (p.db?.koleksiyon || 0) > 0;
   const bas = `<h3>${L('Sat', 'Sell')} · ${esc(p.isim)}.nim<span class="sag">${L('fiyatı sen koyarsın', 'you set the price')}</span></h3>`;
-  const yakinda = `<div class="not st-yakinda">${L('Şimdilik vitrin: satın alma yakında açılıyor. O güne kadar fiyat etiketi ne isim taşır ne para. Fiyatın zincire kendi imzanla yazılır; istediğin an değiştirir ya da kaldırırsın.', 'For now this is a shop window: buying opens soon. Until then a price tag moves no name and no money. Your price is written on chain under your own signature; change it or take it down whenever you like.')}</div>`;
+  const yakinda = `<div class="not st-yakinda">${L('Fiyatın zincire kendi imzanla yazılır. Alıcı Güvercin’de önce küçük bir kaporayla ismi 30 dakikalığına ayırır, sonra kalanı öder; ikisi de doğrudan senin cüzdanına gelir. Fiyat ödenince isim kendiliğinden alıcıya geçer. Biri ayırmışken fiyatı değiştiremez, etiketi kaldıramazsın; onun dışında istediğin an değiştirirsin.', 'Your price is written on chain under your own signature. In Pigeon a buyer first reserves the name for 30 minutes with a small deposit, then pays the rest; both come straight to your wallet. When the price is paid the name moves to the buyer by itself. While someone holds a reservation you cannot change the price or take the tag down; otherwise change it whenever you like.')}</div>`;
   if (s && !f.duzenle) return bas + `<div class="st-durum"><span class="st-etiket">${L('SATILIKTA', 'FOR SALE')}</span><b>${sayiYaz(s.fiyat / 1e5)} NIM</b><span>${satisTur(s)} · ${L(`${satisGun(s)} gün kaldı`, `${satisGun(s)} days left`)}</span></div>
     ${s.yazi ? `<p class="st-yazi">${esc(s.yazi)}</p>` : ''}
     <div class="not">${L('Kovanda peteğin kırmızı. Petek sayfanda ve Güvercin\'deki "Satılık isimler" bölümünde görünüyor.', 'Your cell is red in the hive. It shows on your cell page and under "Names for sale" in Pigeon.')}</div>

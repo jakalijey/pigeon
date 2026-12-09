@@ -402,7 +402,7 @@ function kullaniciSay(n, subs) {
 const SATIS_YAZI_EN_COK = 400;
 function satisOku(r, siteAdres, disSite) {
   const n = r.name, a = veri.ayarlar?.[n]?.ayar || {}, ayarFiyat = Math.round(Number(a['satis.fiyat']) || 0) * 1e5;
-  let etiket = r.sale && Number(r.sale.price) > 0 && Number(r.sale.until) > Date.now() ? { fiyat: Number(r.sale.price), bitis: Number(r.sale.until) } : null;
+  let etiket = r.sale && Number(r.sale.price) > 0 && Number(r.sale.until) > Date.now() ? { fiyat: Number(r.sale.price), bitis: Number(r.sale.until), ayrildi: Number(r.sale.reservedUntil) > Date.now() ? Number(r.sale.reservedUntil) : 0 } : null;
   // sample names (demo mode only) have no chain: their signed settings stand in for the tag, so the screens can be tried
   if (!etiket && r.ornek && !CANLI && a['satis.acik'] === true && ayarFiyat > 0) etiket = { fiyat: ayarFiyat, bitis: Date.now() + defterKayit.satisGun * 864e5 };
   if (!etiket) return null;
@@ -876,7 +876,7 @@ const sunucu = createServer(async (req, res) => {
     }
     if ((m = p.match(/^\/api\/db\/([a-z0-9-]{1,32})(?:\/([a-zA-Z0-9_-]{1,64}))?(?:\/([A-Za-z0-9_-]{1,64}))?(\/kural)?$/))) {
       let [, n, k, id, kuralYolu] = m; if (!bilinen(n)) return gonder(res, 404, { hata: 'isim yok' });
-      if ((k && !DB.adGecerli(k)) || (id && id !== 'kural' && !DB.adGecerli(id))) return gonder(res, 400, { hata: 'ayrilmis_ad' });   // A1 (04.12.2026)
+      if ((k && !DB.adGecerli(k)) || (id && id !== 'kural' && !DB.adGecerli(id))) return gonder(res, 400, { hata: 'ayrilmis_ad' });   // reserved names, see db.mjs
       if (id === 'kural' && !kuralYolu) { id = undefined; kuralYolu = '/kural'; }   // 'kural' is a reserved document name: the collection's rules
       const kim = { sahip: yetkili(req, n), oyuncu: oyuncu(req.headers['x-hive-oyuncu'], n) };
       try {
@@ -1037,7 +1037,7 @@ const sunucu = createServer(async (req, res) => {
     if ((m = p.match(/^\/api\/depo\/([a-z0-9-]{1,32})(?:\/([a-z0-9_.-]{1,64}))?$/))) {
       const n = m[1], k = m[2]; if (!bilinen(n)) return gonder(res, 404, { hata: 'isim yok' });
       if (islemBugun(n) >= KOTA.gunlukIslem) return gonder(res, 429, { hata: 'gunluk_kota', sinir: KOTA.gunlukIslem });
-      if (req.method === 'GET' && !yetkili(req, n) && misafirOkumaAsti(req, n, islemBugun(n), KOTA.gunlukIslem)) return gonder(res, 429, { hata: 'misafir_okuma_siniri' });   // A7
+      if (req.method === 'GET' && !yetkili(req, n) && misafirOkumaAsti(req, n, islemBugun(n), KOTA.gunlukIslem)) return gonder(res, 429, { hata: 'misafir_okuma_siniri' });
       islemSay(n);
       if (req.method === 'GET') return gonder(res, 200, k ? { [k]: veri.depo[n]?.[k] ?? null } : (veri.depo[n] || {}));
       if ((req.method === 'PUT' || req.method === 'DELETE') && !yetkili(req, n)) return gonder(res, 401, { hata: 'giris_gerekli' });

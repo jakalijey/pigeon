@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { buildTable, parseNote, priceOf, isValidName, paymentsFor, parseGift, parseRedeem, giftHash, giftStatus, giftOpen, GIFT_MIN_LEN, parseSub, isValidFullName, parseSubToggle, subsOpen, analyze, parsePrices, parseSale, parseUnsale, salesFrom, SALE_MS, parseTransfer, parseTransferCancel, parseAccept, transfersFrom, recipientCode, addressFromBytes, bytesFromAddress, XFER_WAIT_MS, XFER_OPEN_MS, weeklyUsage, weekStart } from './rules.mjs';
+import { buildTable, parseNote, priceOf, isValidName, paymentsFor, parseGift, parseRedeem, giftHash, giftStatus, giftOpen, GIFT_MIN_LEN, parseSub, isValidFullName, parseSubToggle, subsOpen, analyze, parsePrices, parseSale, parseUnsale, salesFrom, SALE_MS, parseReserve, parsePayment, depositOf, HOLD_MS, parseTransfer, parseTransferCancel, parseAccept, transfersFrom, recipientCode, addressFromBytes, bytesFromAddress, XFER_WAIT_MS, XFER_OPEN_MS, weeklyUsage, weekStart } from './rules.mjs';
 
 const REG = 'NQ31 7GP4 BBVA MCYB D6DG JU0N E1YH RFQ2 G5DB';
 const PRICES = [[1, 100000e5], [2, 1000e5], [3, 500e5], [4, 200e5], [5, 50e5]];
@@ -401,7 +401,7 @@ t('sale: note parsing', () => {
 t('sale: the owner lists a name; price, owner and the 30 days are kept', () => {
   const s = forSale([own(), sat()]);
   assert.equal(s.length, 1);
-  assert.deepEqual({ ...s[0] }, { name: 'kahve', price: 500e5, owner: 'NQ01AAAA', height: 200, hash: 's1', since: T0, until: T0 + SALE_MS });
+  assert.deepEqual({ ...s[0] }, { name: 'kahve', price: 500e5, owner: 'NQ01AAAA', height: 200, hash: 's1', since: T0, until: T0 + SALE_MS, deposit: 10e5 });
 });
 t('sale: a listing changes no owner and takes no name', () => {
   const a = analyze([own(), sat(), sat({ note: 'sat:bos:5', transactionHash: 's2' })], opts);
@@ -740,6 +740,167 @@ t('transfer: registration, gifts, prices and sales of other names are untouched'
   assert.deepEqual(salesFrom(a, T0 + D).map((s) => s.name), ['cay']);
 });
 
+}
+
+// ---- buying a listed name: "ayir:<name>:<price>" (deposit, to the seller) then "bedel:<name>" (the rest, to the seller) ----
+{
+const S = 'NQ89 0SP0 5SR6 6YTB L76X RYYU L2CC FV2V M9R3', B = 'NQ39 79PC JM4L N7JR PF8M EASA 7N0T BDFG AL76', C = 'NQ44 XGY3 JVJT U1X2 XHBS 6852 GMFG TB1M K6X5';
+const cS = compact(S), cB = compact(B), cC = compact(C);
+const MIN = 60e3, D = 864e5, PRICE = 500e5, DEP = depositOf(PRICE);
+const reg1 = (o) => tx({ note: 'nim:kahve', sender: S, blockHeight: 100, transactionHash: 'r1', timestamp: T0 - D, ...o });
+const tag = (o) => tx({ note: 'sat:kahve:500', sender: S, value: 1, blockHeight: 200, transactionHash: 's1', timestamp: T0, ...o });
+const ayir = (o) => tx({ note: 'ayir:kahve:500', sender: B, recipient: S, value: DEP, blockHeight: 300, transactionHash: 'h1', timestamp: T0 + MIN, ...o });
+const bedel = (o) => tx({ note: 'bedel:kahve', sender: B, recipient: S, value: PRICE - DEP, blockHeight: 310, transactionHash: 'p1', timestamp: T0 + 2 * MIN, ...o });
+const ownerOf = (txs, name = 'kahve') => buildTable(txs, opts).names.get(name)?.owner;
+const base = [reg1(), tag()];
+t('buy: the deposit is 2% of the price, 1 NIM at least, never more than the price', () => {
+  assert.equal(depositOf(500e5), 10e5);
+  assert.equal(depositOf(20e5), 1e5);
+  assert.equal(depositOf(1e5), 1e5);
+  assert.equal(depositOf(999999999e5), Math.ceil(999999999e5 * 0.02));
+  assert.deepEqual(parseReserve(hex('ayir:kahve:500')), { name: 'kahve', price: 500e5 });
+  assert.deepEqual(parseReserve(hex('ayir:lema.kahve:40')), { name: 'lema.kahve', price: 40e5 });
+  for (const bad of ['ayir:kahve', 'ayir:kahve:', 'ayir:kahve:0', 'ayir:kahve:1.5', 'ayir:Kahve:5', 'ayir:kahve:5:6', 'AYIR:kahve:5']) assert.equal(parseReserve(hex(bad)), null, bad);
+  assert.equal(parsePayment(hex('bedel:kahve')), 'kahve');
+  assert.equal(parsePayment(hex('bedel:kahve:5')), null);
+  assert.equal(parsePayment(hex('ode:kahve')), null);
+});
+t('buy: reserve, then pay the rest to the seller: the name moves to the buyer', () => {
+  const txs = [...base, ayir(), bedel()];
+  assert.equal(ownerOf(txs), cB);
+  const r = buildTable(txs, opts).names.get('kahve');
+  assert.deepEqual(r.moved, { from: cS, time: T0 + 2 * MIN, height: 310, hash: 'p1', count: 1, sold: PRICE });
+  const a = analyze(txs, opts);
+  assert.equal(salesFrom(a, T0 + 3 * MIN).length, 0);
+  assert.equal(a.holds.size, 0);
+  assert.equal(buildTable(txs, opts).primary.get(cB), 'kahve');
+});
+t('buy: a reservation alone moves nothing; the listing shows who holds it and until when', () => {
+  const txs = [...base, ayir()];
+  assert.equal(ownerOf(txs), cS);
+  const s = salesFrom(analyze(txs, opts), T0 + 2 * MIN)[0];
+  assert.deepEqual(s.reserved, { by: cB, since: T0 + MIN, until: T0 + MIN + HOLD_MS, paid: DEP });
+  assert.equal(s.deposit, DEP);
+  assert.equal(salesFrom(analyze(txs, opts), T0 + MIN + HOLD_MS + 1)[0].reserved, undefined);
+});
+t('buy: paying less than the price moves nothing; the last payment that completes it does', () => {
+  assert.equal(ownerOf([...base, ayir(), bedel({ value: PRICE - DEP - 1 })]), cS);
+  const two = [...base, ayir(), bedel({ value: 100e5 }), bedel({ value: PRICE - DEP - 100e5, blockHeight: 320, transactionHash: 'p2', timestamp: T0 + 3 * MIN })];
+  assert.equal(ownerOf(two), cB);
+  assert.equal(buildTable(two, opts).names.get('kahve').moved.hash, 'p2');
+  // the whole price in the reserving payment buys at once
+  assert.equal(ownerOf([...base, ayir({ value: PRICE })]), cB);
+});
+t('buy: a deposit below the minimum, a wrong price in the note or an unlisted name reserves nothing', () => {
+  assert.equal(analyze([...base, ayir({ value: DEP - 1 })], opts).holds.size, 0);
+  assert.equal(analyze([...base, ayir({ note: 'ayir:kahve:499' })], opts).holds.size, 0);
+  assert.equal(analyze([...base, ayir({ note: 'ayir:kahve:501', value: PRICE })], opts).holds.size, 0);
+  assert.equal(analyze([reg1(), ayir({ value: PRICE })], opts).holds.size, 0);
+  assert.equal(ownerOf([reg1(), ayir({ value: PRICE }), bedel()]), cS);
+  // the price changed before the reservation landed: the buyer's note names the old price, so nothing is reserved
+  const raised = tag({ note: 'sat:kahve:900', blockHeight: 250, transactionHash: 's2', timestamp: T0 + 30e3 });
+  assert.equal(analyze([...base, raised, ayir()], opts).holds.size, 0);
+});
+t('buy: the payment must go to the owner; a payment to the registry or to anyone else does nothing', () => {
+  assert.equal(ownerOf([...base, ayir({ recipient: REG, value: PRICE })]), cS);
+  assert.equal(ownerOf([...base, ayir({ recipient: C, value: PRICE })]), cS);
+  assert.equal(ownerOf([...base, ayir(), bedel({ recipient: C })]), cS);
+  assert.equal(ownerOf([...base, ayir(), bedel({ recipient: REG })]), cS);
+  // the owner cannot buy their own name, and a payment without a reservation is only a payment
+  assert.equal(analyze([...base, ayir({ sender: S, value: PRICE })], opts).holds.size, 0);
+  assert.equal(ownerOf([...base, bedel({ value: PRICE })]), cS);
+});
+t('buy: while a reservation runs nobody else can reserve or pay in', () => {
+  const other = ayir({ sender: C, value: PRICE, blockHeight: 305, transactionHash: 'h2', timestamp: T0 + 90e3 });
+  assert.equal(ownerOf([...base, ayir(), other]), cS);
+  assert.equal(ownerOf([...base, ayir(), other, bedel()]), cB);
+  // someone else's "bedel" never completes the holder's reservation
+  assert.equal(ownerOf([...base, ayir(), bedel({ sender: C })]), cS);
+  // after the window the next buyer may reserve, and then the first buyer's late payment does nothing
+  const later = ayir({ sender: C, blockHeight: 400, transactionHash: 'h3', timestamp: T0 + MIN + HOLD_MS + 1 });
+  assert.equal(analyze([...base, ayir(), later], opts).holds.get('kahve').buyer, cC);
+  assert.equal(ownerOf([...base, ayir(), later, bedel({ blockHeight: 410, timestamp: T0 + MIN + HOLD_MS + 2 * MIN })]), cS);
+  assert.equal(ownerOf([...base, ayir(), later, bedel({ sender: C, blockHeight: 410, timestamp: T0 + MIN + HOLD_MS + 2 * MIN })]), cC);
+});
+t('buy: the holder reserving again adds to what they paid and does not restart the clock', () => {
+  const again = ayir({ blockHeight: 305, transactionHash: 'h2', timestamp: T0 + 10 * MIN });
+  const a = analyze([...base, ayir(), again], opts);
+  assert.equal(a.holds.get('kahve').paid, 2 * DEP);
+  assert.equal(a.holds.get('kahve').time, T0 + MIN);
+});
+t('buy: during the reservation the seller cannot change the price, take the tag down or offer the name away', () => {
+  const during = (note, o) => tx({ note, sender: S, value: 1, blockHeight: 305, transactionHash: 'x1', timestamp: T0 + 5 * MIN, ...o });
+  for (const note of ['satma:kahve', 'sat:kahve:9000', 'ver:kahve:' + recipientCode(C)]) assert.equal(ownerOf([...base, ayir(), during(note), bedel({ blockHeight: 310, timestamp: T0 + 6 * MIN })]), cB, note);
+  assert.equal(analyze([...base, ayir(), during('ver:kahve:' + recipientCode(C))], opts).offers.size, 0);
+  assert.equal(salesFrom(analyze([...base, ayir(), during('sat:kahve:9000')], opts), T0 + 6 * MIN)[0].price, PRICE);
+  // once the window is over the seller is free again
+  const after = (note) => tx({ note, sender: S, value: 1, blockHeight: 400, transactionHash: 'x2', timestamp: T0 + MIN + HOLD_MS + 1 });
+  assert.equal(salesFrom(analyze([...base, ayir(), after('satma:kahve')], opts), T0 + MIN + HOLD_MS + 2).length, 0);
+  assert.equal(analyze([...base, ayir(), after('ver:kahve:' + recipientCode(C))], opts).offers.size, 1);
+});
+t('buy: a late payment counts only while nobody reserved after it and the same price still shows', () => {
+  const late = (o) => bedel({ blockHeight: 500, timestamp: T0 + MIN + HOLD_MS + 5 * MIN, ...o });
+  assert.equal(ownerOf([...base, ayir(), late()]), cB);
+  const down = tx({ note: 'satma:kahve', sender: S, value: 1, blockHeight: 400, transactionHash: 'x2', timestamp: T0 + MIN + HOLD_MS + 1 });
+  assert.equal(ownerOf([...base, ayir(), down, late()]), cS);
+  const up = tx({ note: 'sat:kahve:900', sender: S, value: 1, blockHeight: 400, transactionHash: 'x3', timestamp: T0 + MIN + HOLD_MS + 1 });
+  assert.equal(ownerOf([...base, ayir(), up, late()]), cS);
+  // the tag itself ran out (30 days): a late payment is only a payment
+  assert.equal(ownerOf([...base, ayir({ timestamp: T0 + SALE_MS - 2 * MIN }), bedel({ blockHeight: 500, timestamp: T0 + SALE_MS + HOLD_MS })]), cS);
+  // inside the window the purchase completes even when the tag's 30 days end meanwhile
+  assert.equal(ownerOf([...base, ayir({ timestamp: T0 + SALE_MS - 2 * MIN }), bedel({ blockHeight: 500, timestamp: T0 + SALE_MS + MIN })]), cB);
+});
+t('buy: a name with an open transfer offer cannot be reserved, and an offer cannot be accepted during a reservation', () => {
+  const offer = tx({ note: 'ver:kahve:' + recipientCode(C), sender: S, value: 1, blockHeight: 250, transactionHash: 'v1', timestamp: T0 + 30e3 });
+  assert.equal(analyze([...base, offer, ayir({ value: PRICE })], opts).holds.size, 0);
+  assert.equal(ownerOf([...base, offer, ayir({ value: PRICE })]), cS);
+  // an offer made long before, then taken back: the name can be reserved again
+  const back = tx({ note: 'vazgec:kahve', sender: S, value: 1, blockHeight: 260, transactionHash: 'v2', timestamp: T0 + 40e3 });
+  assert.equal(ownerOf([...base, offer, back, ayir({ value: PRICE })]), cB);
+});
+t('buy: from a vault only a spend its owner signed reserves or pays', () => {
+  const kasa = (p) => ({ senderType: 'htlc', payer: 'NQ77 VVVV', ...(p ? { proofType: p } : {}) });
+  assert.equal(ownerOf([...base, ayir({ value: PRICE, ...kasa('regular-transfer') })]), cS);
+  assert.equal(ownerOf([...base, ayir({ value: PRICE, ...kasa() })]), cS);
+  assert.equal(ownerOf([...base, ayir({ value: PRICE, ...kasa('early-resolve') })]), cB);
+  assert.equal(ownerOf([...base, ayir(), bedel(kasa('regular-transfer'))]), cS);
+  assert.equal(ownerOf([...base, ayir(), bedel(kasa('early-resolve'))]), cB);
+});
+t('buy: pending or failed payments and payments without a time do not count', () => {
+  assert.equal(ownerOf([...base, ayir({ value: PRICE, state: 'pending' })]), cS);
+  assert.equal(ownerOf([...base, ayir({ value: PRICE, executionResult: false })]), cS);
+  assert.equal(ownerOf([...base, ayir({ value: PRICE, timestamp: undefined })]), cS);
+  assert.equal(ownerOf([...base, ayir(), bedel({ state: 'pending' })]), cS);
+});
+t('buy: after the sale the old owner has no say, the tag is gone and the buyer can list or give the name', () => {
+  const sold = [...base, ayir(), bedel()];
+  const later = (note, who, o) => tx({ note, sender: who, value: 1, blockHeight: 600, transactionHash: 'z1', timestamp: T0 + D, ...o });
+  assert.equal(salesFrom(analyze([...sold, later('sat:kahve:5', S)], opts), T0 + D + 1).length, 0);
+  assert.equal(salesFrom(analyze([...sold, later('sat:kahve:700', B)], opts), T0 + D + 1)[0].owner, cB);
+  // a second "bedel" from the buyer to the old owner is just a payment; a stranger's reservation paid to the OLD owner does nothing
+  assert.equal(ownerOf([...sold, later('sat:kahve:700', B), ayir({ sender: C, note: 'ayir:kahve:700', value: 700e5, blockHeight: 700, transactionHash: 'h9', timestamp: T0 + D + MIN })]), cB);
+  assert.equal(ownerOf([...sold, later('sat:kahve:700', B), ayir({ sender: C, recipient: B, note: 'ayir:kahve:700', value: 700e5, blockHeight: 700, transactionHash: 'h9', timestamp: T0 + D + MIN })]), cC);
+});
+t('buy: the wallets the registry must read are the ones that ever listed a name of theirs', () => {
+  const a = analyze([...base, ayir(), bedel(), tx({ note: 'sat:kahve:700', sender: B, value: 1, blockHeight: 600, transactionHash: 'z1', timestamp: T0 + D }),
+    tx({ note: 'sat:kahve:1', sender: C, value: 1, blockHeight: 610, transactionHash: 'z2', timestamp: T0 + D })], opts);
+  assert.deepEqual([...a.listers], [[cS, 200], [cB, 600]]);
+});
+t('buy: a sub-name is bought from its own owner', () => {
+  const sub = tx({ note: 'alt:lema.kahve:' + cC, sender: S, value: 1, blockHeight: 150, transactionHash: 'a5', timestamp: T0 - 1000 });
+  const subTag = tx({ note: 'sat:lema.kahve:40', sender: C, value: 1, blockHeight: 210, transactionHash: 's5', timestamp: T0 });
+  const buy = (to) => tx({ note: 'ayir:lema.kahve:40', sender: B, recipient: to, value: 40e5, blockHeight: 300, transactionHash: 'h5', timestamp: T0 + MIN });
+  assert.equal(ownerOf([reg1(), sub, subTag, buy(S)], 'lema.kahve'), cC);
+  assert.equal(ownerOf([reg1(), sub, subTag, buy(C)], 'lema.kahve'), cB);
+  assert.equal(ownerOf([reg1(), sub, subTag, buy(C)], 'kahve'), cS);
+});
+t('buy: order on chain decides; registrations, transfers and other names are untouched', () => {
+  assert.equal(ownerOf([bedel(), ayir(), tag(), reg1()]), cB);
+  assert.equal(ownerOf([...base, ayir({ blockHeight: 320 }), bedel({ blockHeight: 310 })]), cS);
+  const other = tx({ note: 'nim:cay', sender: C, blockHeight: 101, transactionHash: 'r3', timestamp: T0 - D, value: 500e5 });
+  const a = analyze([...base, other, ayir(), bedel()], opts);
+  assert.deepEqual(a.regs.map((r) => [r.name, r.owner]), [['kahve', cB], ['cay', cC]]);
+});
 }
 
 console.log(`${n} tests passed`);

@@ -1,5 +1,5 @@
 import { readFileSync, writeFileSync, renameSync } from 'node:fs';
-import { analyze, tableFrom, giftOpenFrom, giftStatusFrom, salesFrom, transfersFrom, SALE_DAYS, XFER_WAIT_MS, XFER_OPEN_MS, isValidName, isValidFullName, priceOf, RESERVED } from './rules.mjs';
+import { analyze, tableFrom, giftOpenFrom, giftStatusFrom, salesFrom, transfersFrom, SALE_DAYS, XFER_WAIT_MS, XFER_OPEN_MS, HOLD_MS, isValidName, isValidFullName, priceOf, RESERVED } from './rules.mjs';
 
 const compact = (a) => String(a || '').replace(/\s/g, '').toUpperCase();
 
@@ -57,24 +57,52 @@ export async function createRegistry({ chain, registry, prices, cacheFile, log =
     else if (compact(t.sender) === compact(t.payer)) t.sender = null;
   }
   await retryPending();
-  rebuild(); save();
-  log(`registry: ${state.table.names.size} names from ${txs.size} transactions`);
-  setInterval(() => retryPending().catch(() => {}), 120000).unref?.();
+  rebuild();
+
+  // Buying a listed name is paid to the SELLER'S wallet ("ayir:" / "bedel:", see rules.mjs), not to the registry. So the registry also reads the
+  // incoming payments of every wallet that ever put a name of its own up for sale, from the block of its first listing on, and keeps listening
+  // to them. A buyer who lists the name again is read too (the loop runs until no new wallet turns up).
+  const pretty = (a) => compact(a).replace(/(.{4})/g, '$1 ').trim();
+  const isBuyNote = (t) => { try { return /^(ayir|bedel):/.test(Buffer.from(t.data?.raw || '', 'hex').toString('utf8').trim()); } catch { return false; } };
+  const watched = new Set();
+  const onSellerTx = (t) => {
+    if (!watched.has(compact(t.recipient)) || !isBuyNote(t)) return;
+    add(t).then((changed) => { if (changed) { rebuild(); save(); watchSellers(); } });
+  };
+  async function readSellers() {
+    for (let round = 0; round < 50; round++) {
+      const need = [...(state.meta.listers || [])].filter(([a]) => !watched.has(a) && a !== compact(registry));
+      if (!need.length) return;
+      for (const [a, height] of need) {
+        const past = await chain.history(pretty(a), Math.max(0, height - 1));
+        for (const t of past) if (compact(t.recipient) === a && isBuyNote(t)) await add(t);
+        watched.add(a);
+        await chain.listen([pretty(a)], onSellerTx);
+      }
+      rebuild(); save();
+    }
+  }
+  let reading = Promise.resolve();
+  const watchSellers = () => (reading = reading.then(readSellers).catch((e) => log('registry: a seller wallet was not read, trying again later:', e.message)));
+  await readSellers();   // at start a seller that cannot be read stops the start: a half-read registry could show a sold name as unsold
+  save();
+  log(`registry: ${state.table.names.size} names from ${txs.size} transactions, ${watched.size} seller wallets read`);
+  setInterval(() => retryPending().then(watchSellers).catch(() => {}), 120000).unref?.();
 
   await chain.listen([registry], (t) => {
     // payments to the registry (registrations) and its own outgoing ones (gift campaigns, personal gifts)
     if (compact(t.recipient) !== compact(registry) && compact(t.sender) !== compact(registry)) return;
-    add(t).then((changed) => { if (changed) { rebuild(); save(); } });
+    add(t).then((changed) => { if (changed) { rebuild(); save(); watchSellers(); } });
   });
 
   // names for sale right now (the owner's price tag on chain, see rules.mjs): computed per request so a listing drops out the moment its days run out
   const sales = () => salesFrom(state.meta);
-  const saleOf = (name) => { const s = sales().find((x) => x.name === name); return s ? { price: s.price, since: s.since, until: s.until, tx: s.hash } : null; };
+  const saleOf = (name) => { const s = sales().find((x) => x.name === name); return s ? { price: s.price, since: s.since, until: s.until, tx: s.hash, deposit: s.deposit, ...(s.reserved ? { reserved: s.reserved } : {}) } : null; };
 
   // open transfer offers ("ver:" on chain, see rules.mjs) and what a name's record says about its last move
   const transfers = () => transfersFrom(state.meta);
   const transferOf = (name) => { const o = transfers().find((x) => x.name === name); return o ? { to: o.to, since: o.since, acceptFrom: o.acceptFrom, until: o.until, tx: o.hash } : null; };
-  const movedOf = (r) => (r.moved ? { moved: { from: r.moved.from, time: r.moved.time, tx: r.moved.hash } } : {});
+  const movedOf = (r) => (r.moved ? { moved: { from: r.moved.from, time: r.moved.time, tx: r.moved.hash, ...(r.moved.sold ? { sold: r.moved.sold } : {}) } } : {});
   const transfersOf = (address) => { const a = compact(address), all = transfers(); return { incoming: all.filter((o) => o.to === a), outgoing: all.filter((o) => o.from === a) }; };
 
   function lookup(name) {
@@ -95,11 +123,11 @@ export async function createRegistry({ chain, registry, prices, cacheFile, log =
   const reverse = (address) => state.table.primary.get(compact(address)) || null;
   const namesOf = (address) => { const a = compact(address), out = []; for (const r of state.table.names.values()) if (r.owner === a) out.push(r.name); return out; };
   // prices: the table for a registration now (the latest one the registry announced on chain, else the configured one)
-  const info = () => ({ open: true, registry, prices: state.meta.prices || prices, names: state.table.names.size, saleDays: SALE_DAYS, transferWaitHours: XFER_WAIT_MS / 3600e3, transferOpenDays: XFER_OPEN_MS / 864e5 });
+  const info = () => ({ open: true, registry, prices: state.meta.prices || prices, names: state.table.names.size, saleDays: SALE_DAYS, transferWaitHours: XFER_WAIT_MS / 3600e3, transferOpenDays: XFER_OPEN_MS / 864e5, holdMinutes: HOLD_MS / 60e3 });
   // The hive map shows parent names only, in order; sub-names are users of their parent (subs = unique sub-name owners)
   const subsOf = (parent) => (state.subs.get(parent) || []).map((r) => ({ name: r.name, address: r.owner, height: r.height, time: r.time }));
-  const list = () => { const tags = new Map(sales().map((x) => [x.name, x])); return state.top.map((name, i) => { const r = state.table.names.get(name), s = tags.get(name); return { name, address: r.owner, height: r.height, time: r.time, gift: !!r.gift, index: i + 1, ...(s ? { sale: { price: s.price, until: s.until } } : {}), ...(r.moved ? { moved: r.moved.time } : {}), subs: [...new Set((state.subs.get(name) || []).map((x) => x.owner))].slice(0, 10000) }; }); };
-  const forSale = () => sales().map((s) => ({ name: s.name, address: s.owner, price: s.price, since: s.since, until: s.until, tx: s.hash, ...(s.name.includes('.') ? { parent: s.name.split('.')[1] } : {}) }));
+  const list = () => { const tags = new Map(sales().map((x) => [x.name, x])); return state.top.map((name, i) => { const r = state.table.names.get(name), s = tags.get(name); return { name, address: r.owner, height: r.height, time: r.time, gift: !!r.gift, index: i + 1, ...(s ? { sale: { price: s.price, until: s.until, ...(s.reserved ? { reservedUntil: s.reserved.until } : {}) } } : {}), ...(r.moved ? { moved: r.moved.time } : {}), subs: [...new Set((state.subs.get(name) || []).map((x) => x.owner))].slice(0, 10000) }; }); };
+  const forSale = () => sales().map((s) => ({ name: s.name, address: s.owner, price: s.price, since: s.since, until: s.until, tx: s.hash, deposit: s.deposit, ...(s.reserved ? { reserved: s.reserved } : {}), ...(s.name.includes('.') ? { parent: s.name.split('.')[1] } : {}) }));
 
   const gift = (code) => giftStatusFrom(state.meta, code);
   const giftActive = () => giftOpenFrom(state.meta);

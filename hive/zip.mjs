@@ -16,7 +16,7 @@ export function zipAc(buf, { enCokBayt = 60 * 1024 * 1024, enCokDosya = 3000 } =
     const ad = buf.toString('utf8', p + 46, p + 46 + adU).split('\\').join('/'); p += 46 + adU + ekU + yorumU;   // Windows tools write backslashes
     if (ad.endsWith('/')) continue;
     if (/^\/|^[a-zA-Z]:|(^|\/)\.\.(\/|$)/.test(ad)) throw new Error('güvensiz yol: ' + ad);
-    // A6 (04.12.2026): declared sizes are not trusted. Stored entries must declare their real size, an entry may not reuse
+    // Declared sizes are not trusted. Stored entries must declare their real size, an entry may not reuse
     // another's data (many headers pointing at one 20 MB blob), and the limit counts the bytes actually produced.
     if (yereller.has(yerel)) throw new Error('bozuk zip: tekrar eden kayıt'); yereller.add(yerel);
     if (yontem === 0 && sikBoy !== acBoy) throw new Error('bozuk zip: boyut uyuşmuyor');

@@ -49,7 +49,7 @@ const TEXTS = {
     sellTile: 'Sell', sellTileOn: 'For sale', sellT: 'Sell a name', sellNoName: 'You need a .nim name of your own to sell one.', sellOff: 'Not for sale', sellOn: (p, d) => `For sale · ${p} NIM · ${d} days left`,
     sellPrice: 'YOUR PRICE', sellNew: 'NEW PRICE', sellGo: 'Put up for sale', sellChange: 'Change the price', sellDown: 'Take down', sellSent: 'Sent. Waiting for the chain…', sellDone: (n) => `${n} is for sale`, sellDownDone: (n) => `${n} is no longer for sale`,
     sellHint: (d) => `Your price is written on chain with your own signature and shows to everyone. It comes down by itself after ${d} days; you can change it or take it down any time.`,
-    sellSoon: 'For now this is a shop window: buying inside Pigeon opens soon. Until then a price tag moves no name and no money.',
+    sellSoon: 'A buyer reserves the name with a small deposit and then pays the rest, both straight to the seller’s wallet. When the price is paid the name moves to the buyer by itself.',
     sellSite: 'This name has a site in Hive. Whether the site is sold with it is your choice, made in your Hive panel.', sellSiteL: 'Open the cell',
     marketT: 'Names for sale', marketHint: 'Names their owners put up for sale. The price is the owner’s own, written on chain.', marketSite: 'With a site', marketName: 'Name only', marketNone: 'Nothing for sale here right now.', marketLeft: (d) => `${d} days left`, marketMine: 'yours', marketSee: 'see in Hive',
     giveT: 'Give a name away', giveL: 'Give this name to someone', giveOff: 'Yours', giveOn: 'Offered, waiting for the other side', giveTo: 'TO WHOM', giveGo: 'Offer the name', giveSure: (n, w) => `Yes: offer ${n} to ${w}`,
@@ -60,6 +60,11 @@ const TEXTS = {
     takeT: 'Names offered to you', takeBanner: (n) => `${n} is offered to you`, takeBannerS: 'Open to see and accept', takeHint: (h) => `Someone offered you a name. You can accept ${h} hours after the offer; only your acceptance moves it. If you do nothing, nothing happens.`,
     takeFrom: (w) => `from ${w}`, takeWaits: (h) => `You can accept in ${h} h`, takeGo: 'Accept', takeNone: 'No names are offered to you right now.', takeDone: (n) => `${n} is yours now`,
     handed: (d) => (d < 1 ? 'This ring changed hands today. Check it is still the person you mean.' : `This ring changed hands ${d} days ago. Check it is still the person you mean.`),
+    buyT: 'Buy a name', buyGo: 'Buy', buySeller: 'The seller’s wallet', buyPrice: 'Price', buyDep: 'Deposit to reserve', buyPaid: 'Paid so far', buyRest: 'Left to pay',
+    buyHint: (m) => `Two steps. First you reserve the name with the deposit: for ${m} minutes it is held for you alone and the price cannot change. Then you pay the rest and the name is yours. Both payments go straight to the seller; the deposit is part of the price and is not returned if you do not finish.`,
+    buyMineHint: (m) => `Reserved for you: ${m} min left. Pay the rest now and the name moves to your wallet.`, buyHeld: (m) => `Someone else has reserved this name for ${m} more minutes. If they do not finish, it is free again.`,
+    buyOffered: 'The owner has offered this name to someone, so it cannot be reserved right now.', buyHold: (d) => `Reserve · ${d} NIM`, buySure: (d, w) => `Yes: send ${d} NIM to ${w}`, buyPay: (r) => `Pay the rest · ${r} NIM`,
+    buyLost: 'Someone reserved it a moment before you. Your deposit went to the seller; ask them about it, or try again when the name is free.', buyGone: 'This name is not for sale right now.', buyDone: (n) => `${n} is yours now`, heldTag: (m) => `reserved · ${m} min`,
   },
   es: {
     app: 'Pigeon', tagline: 'La nueva forma de Nimiq', send: 'Enviar', request: 'Pedir', split: 'Dividir', ring: 'Tu anillo',
@@ -94,7 +99,7 @@ const TEXTS = {
     sellTile: 'Vender', sellTileOn: 'En venta', sellT: 'Vender un nombre', sellNoName: 'Necesitas un nombre .nim propio para vender uno.', sellOff: 'No está en venta', sellOn: (p, d) => `En venta · ${p} NIM · quedan ${d} días`,
     sellPrice: 'TU PRECIO', sellNew: 'NUEVO PRECIO', sellGo: 'Poner en venta', sellChange: 'Cambiar el precio', sellDown: 'Retirar', sellSent: 'Enviado. Esperando a la cadena…', sellDone: (n) => `${n} está en venta`, sellDownDone: (n) => `${n} ya no está en venta`,
     sellHint: (d) => `Tu precio se escribe en la cadena con tu propia firma y lo ve todo el mundo. Se retira solo a los ${d} días; puedes cambiarlo o retirarlo cuando quieras.`,
-    sellSoon: 'Por ahora es un escaparate: la compra dentro de Pigeon se abre pronto. Hasta entonces una etiqueta de precio no mueve ningún nombre ni dinero.',
+    sellSoon: 'El comprador reserva el nombre con una pequeña señal y luego paga el resto, todo directo a la billetera del vendedor. Cuando el precio está pagado, el nombre pasa solo al comprador.',
     sellSite: 'Este nombre tiene un sitio en Hive. Si el sitio se vende con él lo decides tú, en tu panel de Hive.', sellSiteL: 'Abrir la celda',
     marketT: 'Nombres en venta', marketHint: 'Nombres que sus dueños han puesto en venta. El precio es del dueño, escrito en la cadena.', marketSite: 'Con sitio', marketName: 'Solo el nombre', marketNone: 'Ahora mismo no hay nada en venta aquí.', marketLeft: (d) => `quedan ${d} días`, marketMine: 'tuyo', marketSee: 'ver en Hive',
     giveT: 'Ceder un nombre', giveL: 'Ceder este nombre a alguien', giveOff: 'Tuyo', giveOn: 'Ofrecido, esperando a la otra parte', giveTo: 'A QUIÉN', giveGo: 'Ofrecer el nombre', giveSure: (n, w) => `Sí: ofrecer ${n} a ${w}`,
@@ -105,6 +110,11 @@ const TEXTS = {
     takeT: 'Nombres que te ofrecen', takeBanner: (n) => `Te ofrecen ${n}`, takeBannerS: 'Abre para verlo y aceptar', takeHint: (h) => `Alguien te ha ofrecido un nombre. Puedes aceptar ${h} horas después de la oferta; solo tu aceptación lo mueve. Si no haces nada, no pasa nada.`,
     takeFrom: (w) => `de ${w}`, takeWaits: (h) => `Podrás aceptar en ${h} h`, takeGo: 'Aceptar', takeNone: 'Ahora mismo nadie te ofrece un nombre.', takeDone: (n) => `${n} ya es tuyo`,
     handed: (d) => (d < 1 ? 'Este anillo cambió de dueño hoy. Comprueba que sigue siendo quien crees.' : `Este anillo cambió de dueño hace ${d} días. Comprueba que sigue siendo quien crees.`),
+    buyT: 'Comprar un nombre', buyGo: 'Comprar', buySeller: 'Billetera del vendedor', buyPrice: 'Precio', buyDep: 'Señal para reservar', buyPaid: 'Pagado hasta ahora', buyRest: 'Falta por pagar',
+    buyHint: (m) => `Dos pasos. Primero reservas el nombre con la señal: durante ${m} minutos queda solo para ti y el precio no puede cambiar. Luego pagas el resto y el nombre es tuyo. Los dos pagos van directos al vendedor; la señal es parte del precio y no se devuelve si no terminas.`,
+    buyMineHint: (m) => `Reservado para ti: quedan ${m} min. Paga el resto ahora y el nombre pasa a tu billetera.`, buyHeld: (m) => `Otra persona ha reservado este nombre durante ${m} minutos más. Si no termina, vuelve a quedar libre.`,
+    buyOffered: 'El dueño ha ofrecido este nombre a alguien, así que ahora no se puede reservar.', buyHold: (d) => `Reservar · ${d} NIM`, buySure: (d, w) => `Sí: enviar ${d} NIM a ${w}`, buyPay: (r) => `Pagar el resto · ${r} NIM`,
+    buyLost: 'Alguien lo reservó un momento antes que tú. Tu señal fue al vendedor; háblalo con él o inténtalo de nuevo cuando el nombre quede libre.', buyGone: 'Este nombre no está en venta ahora.', buyDone: (n) => `${n} ya es tuyo`, heldTag: (m) => `reservado · ${m} min`,
   },
   tr: {
     app: 'Güvercin', tagline: 'Nimiq’in yeni formu', send: 'Gönder', request: 'İste', split: 'Böl', ring: 'Halka al',
@@ -139,7 +149,7 @@ const TEXTS = {
     sellTile: 'Sat', sellTileOn: 'Satışta', sellT: 'İsim sat', sellNoName: 'İsim satmak için önce kendi .nim ismin olmalı.', sellOff: 'Satılık değil', sellOn: (p, d) => `Satılık · ${p} NIM · ${d} gün kaldı`,
     sellPrice: 'FİYATIN', sellNew: 'YENİ FİYAT', sellGo: 'Satılığa çıkar', sellChange: 'Fiyatı değiştir', sellDown: 'Satıştan kaldır', sellSent: 'Gönderildi. Zincir bekleniyor…', sellDone: (n) => `${n} satılığa çıktı`, sellDownDone: (n) => `${n} satıştan kalktı`,
     sellHint: (d) => `Fiyatın kendi imzanla zincire yazılır, herkes görür. ${d} gün sonra kendiliğinden kalkar; istediğin an değiştirir ya da kaldırırsın.`,
-    sellSoon: 'Şimdilik vitrin: Güvercin içinden satın alma yakında açılıyor. O güne kadar fiyat etiketi ne isim taşır ne para.',
+    sellSoon: 'Alıcı ismi küçük bir kaporayla ayırır, sonra kalanı öder; ikisi de doğrudan satıcının cüzdanına gider. Fiyat ödenince isim kendiliğinden alıcıya geçer.',
     sellSite: 'Bu ismin Kovan’da sitesi var. Site isimle birlikte mi satılsın, onu Kovan’daki panelinden sen seçersin.', sellSiteL: 'Peteği aç',
     marketT: 'Satılık isimler', marketHint: 'Sahiplerinin satılığa çıkardığı isimler. Fiyatı sahibi koyar, zincirde yazılıdır.', marketSite: 'Sitesi olanlar', marketName: 'Sadece isim', marketNone: 'Şu an burada satılık yok.', marketLeft: (d) => `${d} gün kaldı`, marketMine: 'senin', marketSee: 'Kovan’da gör',
     giveT: 'İsmi devret', giveL: 'Bu ismi birine devret', giveOff: 'Senin', giveOn: 'Teklif edildi, karşı taraf bekleniyor', giveTo: 'KİME', giveGo: 'İsmi teklif et', giveSure: (n, w) => `Evet: ${n} ismini ${w} için teklif et`,
@@ -150,6 +160,11 @@ const TEXTS = {
     takeT: 'Sana teklif edilen isimler', takeBanner: (n) => `${n} sana teklif edildi`, takeBannerS: 'Görmek ve kabul etmek için aç', takeHint: (h) => `Biri sana isim teklif etti. Tekliften ${h} saat sonra kabul edebilirsin; ismi yalnız senin kabulün taşır. Bir şey yapmazsan hiçbir şey olmaz.`,
     takeFrom: (w) => `gönderen: ${w}`, takeWaits: (h) => `${h} saat sonra kabul edebilirsin`, takeGo: 'Kabul et', takeNone: 'Şu an sana teklif edilen isim yok.', takeDone: (n) => `${n} artık senin`,
     handed: (d) => (d < 1 ? 'Bu halka bugün el değiştirdi. Hâlâ düşündüğün kişi mi, bir bak.' : `Bu halka ${d} gün önce el değiştirdi. Hâlâ düşündüğün kişi mi, bir bak.`),
+    buyT: 'İsim satın al', buyGo: 'Satın al', buySeller: 'Satıcının cüzdanı', buyPrice: 'Fiyat', buyDep: 'Ayırma kaporası', buyPaid: 'Şimdiye kadar ödenen', buyRest: 'Kalan',
+    buyHint: (m) => `İki adım. Önce kaporayla ismi ayırırsın: ${m} dakika yalnız senin için tutulur, fiyat değişemez. Sonra kalanı ödersin, isim senin olur. İki ödeme de doğrudan satıcıya gider; kapora fiyata dahildir, işi bitirmezsen geri dönmez.`,
+    buyMineHint: (m) => `Senin için ayrıldı: ${m} dk kaldı. Kalanı şimdi öde, isim cüzdanına geçsin.`, buyHeld: (m) => `Bu ismi başkası ${m} dakika daha ayırmış. Bitirmezse yeniden boşa çıkar.`,
+    buyOffered: 'Sahibi bu ismi birine devretmeyi teklif etmiş; şu an ayrılamaz.', buyHold: (d) => `Ayır · ${d} NIM`, buySure: (d, w) => `Evet: ${w} adresine ${d} NIM gönder`, buyPay: (r) => `Kalanı öde · ${r} NIM`,
+    buyLost: 'Biri senden bir an önce ayırdı. Kaporan satıcıya gitti; onunla konuş ya da isim boşa çıkınca yeniden dene.', buyGone: 'Bu isim şu an satılık değil.', buyDone: (n) => `${n} artık senin`, heldTag: (m) => `ayrıldı · ${m} dk`,
   },
 };
 let T = TEXTS[lang];
@@ -956,9 +971,10 @@ ROUTES.market = async (d) => {
     const list = rows.filter((r) => (kind === 'site') === r.site);
     screen(`${backBtn(T.marketT)}<p class="hint">${esc(T.marketHint)}</p>
 <div class="mktabs"><button class="${kind === 'site' ? 'on' : ''}" data-k="site">${esc(T.marketSite)} (${rows.filter((r) => r.site).length})</button><button class="${kind === 'name' ? 'on' : ''}" data-k="name">${esc(T.marketName)} (${rows.filter((r) => !r.site).length})</button></div>
-${list.length ? list.map((r) => `<div class="mkrow">${idn(r.address, 40)}<span class="mkn"><b>${esc(r.name)}<em>.nim</em></b>${r.text ? `<small>${esc(r.text)}</small>` : ''}<small class="mkm">${esc(isMine(r.address) ? T.marketMine : T.marketLeft(daysLeft(r.until)))}${r.cell ? ` · <a href="${HIVE_SITE}/#n=${encodeURIComponent(r.name)}" target="_blank" rel="noopener">${esc(T.marketSee)}</a>` : ''}</small></span><span class="mkp"><b>${nim(r.price, 0)}</b><small>NIM</small></span></div>`).join('') : `<div class="coop"><p class="hint">${esc(T.marketNone)}</p></div>`}
+${list.length ? list.map((r) => `<div class="mkrow">${idn(r.address, 40)}<span class="mkn"><b>${esc(r.name)}<em>.nim</em></b>${r.text ? `<small>${esc(r.text)}</small>` : ''}<small class="mkm">${esc(isMine(r.address) ? T.marketMine : T.marketLeft(daysLeft(r.until)))}${r.cell ? ` · <a href="${HIVE_SITE}/#n=${encodeURIComponent(r.name)}" target="_blank" rel="noopener">${esc(T.marketSee)}</a>` : ''}</small></span><span class="mkp"><b>${nim(r.price, 0)}</b><small>NIM</small>${isMine(r.address) ? '' : r.reserved && Date.now() < r.reserved.until && !isMine(r.reserved.by) ? `<em>${esc(T.heldTag(minsLeft(r.reserved.until)))}</em>` : `<button class="btn sale buybtn" data-buy="${esc(r.name)}">${esc(T.buyGo)}</button>`}</span></div>`).join('') : `<div class="coop"><p class="hint">${esc(T.marketNone)}</p></div>`}
 <p class="hint sellsoon">${esc(T.sellSoon)}</p>`);
     app().querySelectorAll('[data-k]').forEach((b) => b.onclick = () => { kind = b.dataset.k; draw(); });
+    app().querySelectorAll('[data-buy]').forEach((b) => b.onclick = () => go('buy', { name: b.dataset.buy }));
   };
   draw();
 };
@@ -1073,6 +1089,76 @@ ${tr.incoming.length ? tr.incoming.map((o, i) => `<div class="mkrow">${idn(o.fro
   draw();
 };
 
+// ---- buying a listed name: reserve, then pay ----
+// Both payments go from the buyer straight to the seller's wallet; the registry only reads them (rules.mjs):
+//   1. "ayir:<name>:<price>" with the deposit reserves the name for holdMinutes (the deposit is part of the price and is not returned);
+//   2. "bedel:<name>" with the rest: when the price is reached the name moves to the buyer.
+// The seller's address comes from the registry's answer, so the screen shows its picture and the buyer confirms with a second tap before anything is sent.
+const minsLeft = (t) => Math.max(1, Math.ceil((Number(t) - Date.now()) / 60e3));
+ROUTES.buy = async (d) => {
+  const name = String(d?.name || '').toLowerCase();
+  screen(`${backBtn(T.buyT)}<p class="hint">…</p>`);
+  if (!me.address) { screen(`${backBtn(T.buyT)}<div class="coop"><p class="hint">${esc(T.openInPay)}</p></div>`); return; }
+  const reg = await api('/api/registry').catch(() => ({}));
+  let sure = false, busy = false, lost = false;
+  const draw = async () => {
+    const r = await api('/api/name/' + encodeURIComponent(name)).catch(() => null);
+    if (!$('.back')) return;
+    const s = r?.sale, seller = r?.address ? compact(r.address) : null;
+    if (r?.address && isMine(r.address)) {
+      screen(`${backBtn(T.buyT)}<div class="coop sellbox"><div class="me">${idn(r.address, 46)}<div style="min-width:0"><b class="name">${esc(name)}<em>.nim</em></b><small>${esc(r.moved?.sold ? T.buyDone(name + '.nim') : T.marketMine)}</small></div></div></div>`);
+      return;
+    }
+    if (!s || !seller) { screen(`${backBtn(T.buyT)}<div class="coop"><p class="hint">${esc(T.buyGone)}</p></div><button class="link" data-go="market">${esc(T.marketT)}</button>`); app().querySelector('[data-go]').onclick = () => go('market'); return; }
+    const price = Math.round(s.price / 1e5), hold = s.reserved && Date.now() < s.reserved.until ? s.reserved : null, mine = !!hold && isMine(hold.by);
+    const rest = mine ? Math.max(0, s.price - hold.paid) : 0;
+    const cell = name.includes('.') ? null : await hiveCell(name);
+    const withSite = !!(cell?.satis?.site);
+    screen(`${backBtn(T.buyT)}
+<div class="coop sellbox listed"><div class="me">${idn(seller, 46)}<div style="min-width:0"><b class="name">${esc(name)}<em>.nim</em></b><small>${esc(withSite ? T.marketSite : T.marketName)} · ${nim(s.price, 0)} NIM</small></div></div>
+${cell?.satis?.yazi ? `<p class="hint buytext">${esc(String(cell.satis.yazi).slice(0, 400))}</p>` : ''}
+<div class="givebox">${idn(seller, 40)}<span><b>${esc(T.buySeller)}</b><small class="mono">${esc(pretty(seller))}</small></span></div>
+<div class="recipe"><div><span>${esc(T.buyPrice)}</span><b>${nim(s.price, 0)} NIM</b></div><div><span>${esc(T.buyDep)}</span><b>${nim(s.deposit)} NIM</b></div>${mine ? `<div><span>${esc(T.buyPaid)}</span><b>${nim(hold.paid)} NIM</b></div><div><span>${esc(T.buyRest)}</span><b>${nim(rest)} NIM</b></div>` : ''}</div>
+<p class="hint">${esc(mine ? T.buyMineHint(minsLeft(hold.until)) : hold ? T.buyHeld(minsLeft(hold.until)) : r.transfer ? T.buyOffered : T.buyHint(reg.holdMinutes || 30))}</p>
+${lost ? `<p class="hint sellsoon">${esc(T.buyLost)}</p>` : ''}</div>`,
+    mine ? `<button class="btn sale" id="pay">${esc(T.buyPay(nim(rest)))}</button>` : hold || r.transfer ? `<button class="btn" id="again">${esc(T.retry)}</button>` : `<button class="btn sale" id="hold">${esc(T.buyHold(nim(s.deposit)))}</button>`);
+    const again = $('#again'); if (again) again.onclick = () => draw();
+    const holdBtn = $('#hold'), payBtn = $('#pay');
+    if (holdBtn) holdBtn.onclick = async () => {
+      if (busy) return;
+      if (!sure) { sure = true; holdBtn.textContent = T.buySure(nim(s.deposit), short(seller)); return; }
+      busy = true; holdBtn.disabled = true;
+      try { await wallet.send(seller, s.deposit, `ayir:${name}:${price}`); } catch (e) { walletError(e); busy = false; sure = false; return draw(); }
+      toast(T.sellSent);
+      for (let i = 0; i < 30; i++) {
+        await new Promise((ok) => setTimeout(ok, 4000));
+        if (!$('.sellbox')) return;
+        const n = await api('/api/name/' + encodeURIComponent(name)).catch(() => null);
+        const h = n?.sale?.reserved;
+        if (h && isMine(h.by)) break;
+        if ((n?.address && isMine(n.address)) || (h && !isMine(h.by) && i > 4)) { lost = !(n?.address && isMine(n.address)); break; }
+      }
+      busy = false; sure = false; draw();
+    };
+    if (payBtn) payBtn.onclick = async () => {
+      if (busy || !rest) return;
+      busy = true; payBtn.disabled = true;
+      try { await wallet.send(seller, rest, 'bedel:' + name); } catch (e) { walletError(e); busy = false; return draw(); }
+      toast(T.sellSent);
+      for (let i = 0; i < 30; i++) {
+        await new Promise((ok) => setTimeout(ok, 4000));
+        if (!$('.sellbox')) return;
+        const n = await api('/api/name/' + encodeURIComponent(name)).catch(() => null);
+        if (n?.address && isMine(n.address)) { toast(T.buyDone(name + '.nim')); await loadMe(); break; }
+      }
+      busy = false; draw();
+    };
+    // the clock of a running reservation
+    if (hold) every(20000, () => { if ($('.sellbox') && !busy) draw(); });
+  };
+  draw();
+};
+
 async function start() {
   try { const t = localStorage.getItem('pg_tema'); if (t === 'gece' || t === 'gunduz') document.documentElement.dataset.tema = t; } catch {}
   const sky = document.createElement('div'); sky.className = 'sky';
@@ -1105,8 +1191,8 @@ async function start() {
   await new Promise((ok) => setTimeout(ok, 0));
   if (!loaded) app().innerHTML = `<div class="brand">${logo()}${esc(T.app)}</div><div class="wire"><div class="perch" style="left:calc(50% - 46px);top:40px"><div class="g">${perched()}</div></div></div><p class="hint" style="text-align:center">${esc(T.walletWait)}</p>`;
   await Promise.all([loading, depoReady]);
-  const m =(location.hash.match(/^#(r|s|n)=([0-9a-z-]{1,40})$/) || location.pathname.match(/^\/(r|s|n)\/([0-9a-z-]{1,40})$/));
-  const first = !m ? ['home', {}] : m[1] === 'r' ? ['req', { id: m[2] }] : m[1] === 's' ? ['splitv', { id: m[2] }] : ['send', { to: m[2] + '.nim' }];
+  const m =(location.hash.match(/^#(r|s|n|b)=([0-9a-z.-]{1,66})$/) || location.pathname.match(/^\/(r|s|n)\/([0-9a-z-]{1,40})$/));
+  const first = !m ? ['home', {}] : m[1] === 'r' ? ['req', { id: m[2] }] : m[1] === 's' ? ['splitv', { id: m[2] }] : m[1] === 'b' ? ['buy', { name: m[2] }] : ['send', { to: m[2] + '.nim' }];
   try { history.replaceState({ view: 'home', data: {} }, '', LOCAL ? '/' : undefined); } catch {}
   if (first[0] !== 'home') try { history.pushState({ view: first[0], data: first[1] }, ''); } catch {}
   render(first[0], first[1]);

@@ -380,3 +380,6 @@ button.link.mklink{margin-top:12px;color:#DC2626}
 button.hivecard{width:100%;font:inherit;text-align:left;cursor:pointer;color:inherit}.takecard .hx{background:#DC2626}
 .mkrow:has(.takebtn){flex-wrap:wrap}.mkrow .takebtn{flex:1 1 100%;min-height:44px;font-size:15px}
 button.link#togive{margin-left:16px}
+/* buying a listed name */
+.mkp .buybtn{display:block;min-height:36px;margin-top:6px;padding:0 14px;font-size:13px}.mkp em{display:block;margin-top:6px;font-style:normal;font-size:11.5px;font-weight:800;color:var(--muted)}
+.buytext{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;color:var(--ink)}

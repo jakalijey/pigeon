@@ -4,6 +4,14 @@ What changed in Pigeon, newest first. The app at <https://pigeon.heylogram.com> 
 
 Versions: the app and its server are numbered here (0.x while the name rules can still grow). The SDK has its own number on npm as [`pigeon-nim`](https://www.npmjs.com/package/pigeon-nim); a release that changes it says so.
 
+## 0.15.0 (9 December 2026): Buy a listed name
+
+- **Buy in two steps, paid straight to the seller.** On "Names for sale" every listed name has a Buy button. First the buyer reserves the name with a deposit (2% of the price, 1 NIM at least): for 30 minutes it is held for them alone and the price cannot change. Then they pay the rest, and the name moves to their wallet by itself. Both payments go from the buyer's wallet to the seller's; Pigeon and the registry never hold money. The deposit is part of the price and is not returned if the buyer does not finish.
+- **What the seller sees.** Nothing to do: the payments arrive in the seller's wallet and the name leaves. While a buyer holds a reservation, the seller cannot change the price, take the tag down or offer the name to someone else.
+- **Hive.** The red card on a cell that is for sale has a "Buy in Pigeon" button, or shows that the name is reserved and for how long. What happens to the cell is what 0.14.0 set: an uploaded site and its data follow the name only when it was listed together with its site.
+- **Rules.** `ayir:<name>:<price>` (to the name's owner, with the deposit) and `bedel:<name>` (the rest). Both need the buyer's own signature, also from a vault. A late payment counts while nobody reserved after it and the same price still shows. A name with an open transfer offer cannot be reserved. See the README, "Buying a listed name".
+- **Server.** `parseReserve`, `parsePayment`, `depositOf`, `HOLD_MS` and the purchase branch of `analyze` in `rules.mjs` (17 new tests, 124 in all). The registry now also reads and follows the incoming payments of every wallet that listed a name (`registry.mjs`; new `registry.test.mjs` with a stand-in chain, 5 tests); if such a wallet cannot be read at start, the server does not start with a half-read registry. `/api/sales` and a name's `sale` carry `deposit` and `reserved`; `/api/registry` carries `holdMinutes`; a moved name's `moved.sold` is the price it was sold for.
+
 ## 0.14.0 (9 December 2026): Names for sale, names that move
 
 - **Put a name up for sale.** An owner writes a price tag on chain with their own signature: `sat:<name>:<price>` (whole NIM), `satma:<name>` to take it down. The latest tag wins and a tag comes down by itself after 30 days. In Pigeon a name owner gets a sixth stamp, Sell, that turns red while a name is listed; "Names for sale" is open to everyone, with two shelves: names that come with a site, and names alone. A tag moves no name and no money. Buying inside Pigeon comes next (roadmap: 28 December).

@@ -143,6 +143,25 @@ export function parseAccept(hex) {
   return m && isValidFullName(m[1]) ? m[1] : null;
 }
 
+// Buying a listed name: "reserve, then pay". The money goes from the buyer straight to the SELLER'S wallet; the registry only reads it.
+//   1. the buyer reserves:  a payment to the name's owner with "ayir:<name>:<price>" (<price> = the tag the buyer saw, whole NIM; any other
+//                           price on the tag and the note does nothing). It must carry at least the deposit (depositOf: 2% of the price,
+//                           1 NIM at least). The deposit is part of the price and is not returned, so holding a name without buying is never free.
+//   2. the buyer pays:      payments to the same owner with "bedel:<name>". When deposit + payments reach the price, the name moves to the buyer.
+// A reservation lasts HOLD_MS. While it runs, nobody else can reserve, and the seller's price tag, take-down and transfer offer for that name wait
+// (their notes for it do nothing). After it has run out, a late payment still counts as long as nobody reserved after it and the same owner still
+// shows the same price; otherwise it stays a plain payment to the seller. A name with an open transfer offer cannot be reserved.
+export const HOLD_MS = 30 * 60e3;
+export const depositOf = (price) => Math.min(price, Math.max(1e5, Math.ceil(price * 0.02)));
+export function parseReserve(hex) {
+  const m = new RegExp('^ayir:' + FULL + ':([1-9][0-9]{0,8})$').exec(text(hex));
+  return m && isValidFullName(m[1]) ? { name: m[1], price: Number(m[2]) * 1e5 } : null;
+}
+export function parsePayment(hex) {
+  const m = new RegExp('^bedel:' + FULL + '$').exec(text(hex));
+  return m && isValidFullName(m[1]) ? m[1] : null;
+}
+
 // Price table on chain: the registry's own plain account sends "fiyat:<1>,<2>,<3>,<4>,<5+>" (whole NIM by name length).
 // It applies from the NEXT block on; a name registered before keeps the price it was registered under.
 export function parsePrices(hex) {
@@ -151,7 +170,7 @@ export function parsePrices(hex) {
 }
 
 // Single pass in block order; campaigns, price tables and personal gifts come from the registry's own (plain) outgoing transactions. The FIRST valid registration of a name wins.
-// Returns { regs, campaigns (fp -> {count,left,until,height}), openSubs (Set), chosen, sales (name -> listing), offers (name -> open transfer offer), prices (the table for new registrations) }. The registry computes it once per rebuild.
+// Returns { regs, campaigns (fp -> {count,left,until,height}), openSubs (Set), chosen, sales (name -> listing), offers (name -> open transfer offer), holds (name -> latest reservation), listers (wallets whose incoming payments the registry must read), prices (the table for new registrations) }. The registry computes it once per rebuild.
 export function analyze(txs, { registry, prices }) {
   const reg = compact(registry);
   let fiyat = prices, bekleyen = null;       // the table in force; an announced one waits for the next block
@@ -163,6 +182,18 @@ export function analyze(txs, { registry, prices }) {
   const sales = new Map();                   // name -> { price (luna), owner, height, hash, time }: the owner's latest price tag
   const offers = new Map();                  // name -> { from, to, time, height, hash }: the owner's open transfer offer
   const recs = new Map();                    // name -> its record in `out` (a transfer rewrites the owner there)
+  const holds = new Map();                   // name -> { buyer, seller, price, time, paid, height, hash }: the latest reservation of a listed name
+  const listers = new Map();                 // address -> first height at which it put one of its names up for sale (the registry reads payments to these wallets)
+  const held = (name, at) => { const r = holds.get(name); return !!r && at <= r.time + HOLD_MS; };
+  // the name changes hands (an accepted transfer or a completed purchase)
+  const move = (name, from, to, t, extra) => {
+    const rec = recs.get(name), at = t.timestamp ?? 0;
+    owners.set(name, to);
+    rec.owner = to; delete rec.given;
+    rec.moved = { from, time: at, height: t.blockHeight ?? 0, hash: t.transactionHash, count: (rec.moved?.count || 0) + 1, ...extra };
+    offers.delete(name); sales.delete(name); holds.delete(name); openSubs.delete(name);
+    if (chosen.get(from) === name) chosen.delete(from);
+  };
   const out = [];
   const add = (t, name, owner, extra) => {
     if (owners.has(name)) return false;
@@ -187,7 +218,33 @@ export function analyze(txs, { registry, prices }) {
       else if (given && !RESERVED.has(given) && isAddress(t.recipient)) add(t, given, compact(t.recipient), { gift: true, personal: true });
       continue;
     }
-    if (compact(t.recipient) !== reg) continue;
+    if (compact(t.recipient) !== reg) {
+      // a payment to a name's owner that reserves or pays for a listed name (the registry is handed these from the sellers' own histories)
+      const hold = parseReserve(t.data?.raw), pay = hold ? null : parsePayment(t.data?.raw);
+      if (!hold && !pay) continue;
+      const name = hold ? hold.name : pay, buyer = compact(t.sender), seller = compact(t.recipient), at = t.timestamp ?? 0;
+      if (!ownerSigned(t) || !(at > 0) || owners.get(name) !== seller || buyer === seller) continue;
+      const tag = sales.get(name), tagLive = !!tag && tag.owner === seller && tag.time > 0 && at < tag.time + SALE_MS;
+      let r = holds.get(name);
+      if (hold) {
+        const offer = offers.get(name), offered = !!offer && offer.from === seller && at <= offer.time + XFER_OPEN_MS;
+        if (!tagLive || tag.price !== hold.price || offered) continue;
+        if (r && at <= r.time + HOLD_MS) {
+          if (r.buyer !== buyer || r.seller !== seller) continue;        // someone else holds it
+          r.paid += t.value;                                            // the holder's second "ayir" is simply more of the price; the clock does not restart
+        } else {
+          if (t.value < depositOf(tag.price)) continue;
+          r = { buyer, seller, price: tag.price, time: at, paid: t.value, height: t.blockHeight ?? 0, hash: t.transactionHash };
+          holds.set(name, r);
+        }
+      } else {
+        if (!r || r.buyer !== buyer || r.seller !== seller) continue;
+        if (at > r.time + HOLD_MS && !(tagLive && tag.price === r.price)) continue;   // late, and the tag is gone or changed
+        r.paid += t.value;
+      }
+      if (r.paid >= r.price) move(name, seller, buyer, t, { sold: r.price });
+      continue;
+    }
     const me = compact(t.sender);
     // Does this transaction carry the sender's own signature? (see ownerSigned above.) A vault's recipient redeeming alone may still PAY for a name
     // (it goes to the vault's owner, marked "given" so it never becomes their display name unasked), but it never speaks for the owner:
@@ -210,17 +267,20 @@ export function analyze(txs, { registry, prices }) {
     }
     const sale = parseSale(t.data?.raw);
     if (sale) {
-      if (own && owners.get(sale.name) === me) sales.set(sale.name, { price: sale.price, owner: me, height: t.blockHeight ?? 0, hash: t.transactionHash, time: t.timestamp ?? 0 });
+      if (own && owners.get(sale.name) === me) {
+        if (!listers.has(me)) listers.set(me, t.blockHeight ?? 0);
+        if (!held(sale.name, t.timestamp ?? 0)) sales.set(sale.name, { price: sale.price, owner: me, height: t.blockHeight ?? 0, hash: t.transactionHash, time: t.timestamp ?? 0 });
+      }
       continue;
     }
     const unsale = parseUnsale(t.data?.raw);
     if (unsale) {
-      if (own && owners.get(unsale) === me) sales.delete(unsale);
+      if (own && owners.get(unsale) === me && !held(unsale, t.timestamp ?? 0)) sales.delete(unsale);
       continue;
     }
     const give = parseTransfer(t.data?.raw);
     if (give) {
-      if (own && owners.get(give.name) === me && give.to && give.to !== me && (t.timestamp ?? 0) > 0)
+      if (own && owners.get(give.name) === me && give.to && give.to !== me && (t.timestamp ?? 0) > 0 && !held(give.name, t.timestamp))
         offers.set(give.name, { from: me, to: give.to, time: t.timestamp, height: t.blockHeight ?? 0, hash: t.transactionHash });
       continue;
     }
@@ -233,14 +293,7 @@ export function analyze(txs, { registry, prices }) {
     if (take) {
       const o = offers.get(take), at = t.timestamp ?? 0;
       // only the wallet the offer names, only while the offering wallet still owns the name, only inside the window
-      if (own && o && o.to === me && owners.get(take) === o.from && at >= o.time + XFER_WAIT_MS && at <= o.time + XFER_OPEN_MS) {
-        const rec = recs.get(take);
-        owners.set(take, me);
-        rec.owner = me; delete rec.given;
-        rec.moved = { from: o.from, time: at, height: t.blockHeight ?? 0, hash: t.transactionHash, count: (rec.moved?.count || 0) + 1 };
-        offers.delete(take); sales.delete(take); openSubs.delete(take);
-        if (chosen.get(o.from) === take) chosen.delete(o.from);
-      }
+      if (own && o && o.to === me && owners.get(take) === o.from && at >= o.time + XFER_WAIT_MS && at <= o.time + XFER_OPEN_MS && !held(take, at)) move(take, o.from, me, t);
       continue;
     }
     const sub = parseSub(t.data?.raw);
@@ -261,7 +314,7 @@ export function analyze(txs, { registry, prices }) {
     // if the code fails, the normal rule applies: it still registers when the payment covers the price
     if (t.value >= priceOf(r.name, fiyat)) add(t, r.name, me, own ? undefined : { given: true });
   }
-  return { regs: out, campaigns, openSubs, chosen, sales, offers, prices: bekleyen ? bekleyen.table : fiyat };
+  return { regs: out, campaigns, openSubs, chosen, sales, offers, holds, listers, prices: bekleyen ? bekleyen.table : fiyat };
 }
 export const registrationsFrom = (txs, opts) => analyze(txs, opts).regs;
 
@@ -284,13 +337,15 @@ export function tableFrom({ regs, chosen }) {
 export const buildTable = (txs, opts) => tableFrom(analyze(txs, opts));
 
 // Names for sale right now: listings whose SALE_DAYS have not run out and whose owner still holds the name. Oldest first.
-export function salesFrom({ sales, regs }, now = Date.now()) {
+export function salesFrom({ sales, regs, holds }, now = Date.now()) {
   const owner = new Map((regs || []).map((r) => [r.name, r.owner]));
   const out = [];
   for (const [name, s] of sales || []) {
     if (!(s.time > 0) || s.time + SALE_MS <= now) continue;
     if (regs && owner.get(name) !== s.owner) continue;
-    out.push({ name, price: s.price, owner: s.owner, height: s.height, hash: s.hash, since: s.time, until: s.time + SALE_MS });
+    const r = holds?.get(name), running = r && r.seller === s.owner && r.price === s.price && r.time + HOLD_MS >= now;
+    out.push({ name, price: s.price, owner: s.owner, height: s.height, hash: s.hash, since: s.time, until: s.time + SALE_MS, deposit: depositOf(s.price),
+      ...(running ? { reserved: { by: r.buyer, since: r.time, until: r.time + HOLD_MS, paid: r.paid } } : {}) });
   }
   return out.sort((a, b) => a.height - b.height || (a.hash < b.hash ? -1 : 1));
 }
