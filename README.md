@@ -210,7 +210,6 @@ Pigeon keeps growing after the competition. Shipped items are struck through wit
 - ~~Transfer a name to another address.~~ Done in 0.14.0 (9 December 2026), a day early: the owner offers, the recipient accepts after 12 hours; only the acceptance moves the name.
 - ~~List a name for sale at a price.~~ Done in 0.14.0 (9 December 2026): the owner's price tag on chain, a "Names for sale" shelf in Pigeon, red cells and a For sale filter in Hive, with or without the site.
 - ~~Buy a listed name inside Pigeon, paid wallet to wallet.~~ Done in 0.15.0 (9 December 2026): the buyer reserves the name with a small deposit, then pays the rest; both go straight to the seller and the last payment moves the name. Pigeon never holds the money.
-- Fair registration: commit and reveal, so a pending registration cannot be copied, and automatic refunds for losing payments. Target: 31 December 2026.
 
 **January 2027: Money together**
 - Community jar: a group collects for a shared goal and everyone sees who paid. Target: 8 January 2027.
