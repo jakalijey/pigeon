@@ -478,8 +478,8 @@
   #oda .a-profil { font: 700 clamp(16px, 1.4vw, 20px) system-ui; color: var(--vurgu); margin-bottom: 2px; overflow-wrap: anywhere; }
   #oda .o-profil { display: block; font-weight: 700; color: var(--c); }
   #oda .gd-ad { width: 100%; box-sizing: border-box; }
-  #oda .a-menu { width: 100%; display: flex; flex-direction: column; gap: 2px; } #oda .a-menu-s { display: flex; align-items: baseline; gap: 8px; padding: 6px 0; font-size: 16px; }
-  #oda .a-menu-s i { flex: 1; border-bottom: 2px dotted var(--line); transform: translateY(-4px); } #oda .a-menu-s span { font-weight: 800; color: var(--vurgu); white-space: nowrap; } #oda .a-menu-s.bitti { opacity: .45; }
+  #oda .a-menu { width: 100%; display: flex; flex-direction: column; gap: 8px; } #oda .a-menu-s { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 13px 18px; border-radius: 16px; background: var(--kart); box-shadow: var(--golge); font-size: 16px; font-weight: 700; }
+  #oda .a-menu-s i { display: none; } #oda .a-menu-s span { font-weight: 900; color: var(--vurgu); white-space: nowrap; } #oda .a-menu-s.bitti { opacity: .45; }
   #oda .mn-liste { display: flex; flex-direction: column; gap: 6px; } #oda .mn-s { display: grid; grid-template-columns: 1fr 84px 64px 32px; gap: 6px; align-items: center; }
   #oda .mn-s .giris-kutu { width: 100%; box-sizing: border-box; min-width: 0; } #oda .mn-sil { border: 0; background: none; font-size: 20px; cursor: pointer; color: var(--muted); }
   #oda .mn-dug { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; } #oda .mn-dug button, #oda .mn > .gd-kaydet { padding: 10px 16px; border-radius: 999px; font: 700 13px system-ui; cursor: pointer; } #oda .mn > .gd-kaydet { margin-top: 10px; width: 100%; }
@@ -503,15 +503,19 @@
   .satListe .sl-satir em { font-style: normal; font-weight: 800; color: #B91C1C; white-space: nowrap; } html.gece .satListe .sl-satir em { color: #FCA5A5; } .satListe p { margin: 8px; color: var(--muted); font-size: 13px; }
   @media (max-width: 760px) { .satDug { order: 5; height: 36px; font-size: 13px; } .satListe { top: auto; bottom: 12px; left: 12px; right: 12px; width: auto; max-height: 46vh; } }
   #oda .a-satrozet { position: absolute; left: -10px; top: 12%; padding: 4px 11px; border-radius: 8px; background: #DC2626; color: #fff; font: 900 12px system-ui; letter-spacing: .1em; transform: rotate(-8deg); box-shadow: 0 6px 14px -4px rgba(185,28,28,.6); }
-  #oda .a-satis { margin-top: 6px; max-width: 520px; padding: 16px 18px; border-radius: 20px; border: 2px solid #DC2626; background: linear-gradient(180deg, rgba(254,226,226,.75), rgba(255,255,255,.85)); box-shadow: 0 14px 30px -18px rgba(185,28,28,.55); }
-  html.gece #oda .a-satis { background: linear-gradient(180deg, rgba(127,29,29,.45), rgba(40,14,10,.6)); }
-  #oda .st-ust { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; } #oda .st-ust b { color: #B91C1C; font: 800 15px system-ui; } html.gece #oda .st-ust b, html.gece #oda .st-fiyat { color: #FCA5A5; }
-  #oda .st-etiket { padding: 3px 9px; border-radius: 6px; background: #DC2626; color: #fff; font: 900 11px system-ui; letter-spacing: .1em; }
-  #oda .st-fiyat { margin-left: auto; font: 900 26px system-ui; color: #B91C1C; white-space: nowrap; } #oda .st-fiyat small { font-size: 14px; }
-  #oda .st-yazi { margin: 12px 0 4px; font-size: 15px; white-space: pre-wrap; overflow-wrap: anywhere; }
-  #oda .a-satis ul { margin: 8px 0 12px; padding-left: 18px; font-size: 13.5px; color: var(--muted); } #oda .a-satis li.yok { list-style: none; margin-left: -18px; margin-top: 4px; }
-  #oda .a-satis > small { display: block; margin-top: 10px; font-size: 12px; color: var(--muted); }
-  #oda .a-btn.st-al { display: inline-block; background: #DC2626; color: #fff; text-decoration: none; box-shadow: 0 14px 26px -14px #DC2626; } #oda .a-btn.st-al.bekle { background: rgba(220,38,38,.14); color: #B91C1C; cursor: default; box-shadow: none; } html.gece #oda .a-btn.st-al.bekle { color: #FCA5A5; }
+  #oda .a-satis { position: relative; margin-top: 10px; max-width: 520px; padding: 22px 22px 18px; border-radius: 24px; background: var(--kart); box-shadow: var(--golge), inset 0 1px 0 rgba(255,255,255,.5); backdrop-filter: blur(10px); overflow: hidden; display: flex; flex-direction: column; gap: 12px; }
+  #oda .a-satis::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 6px; background: linear-gradient(90deg, #DC2626, #F87171); }
+  #oda .st-ust { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  #oda .st-etiket { padding: 5px 12px; border-radius: 99px; background: #DC2626; color: #fff; font: 900 12px system-ui; letter-spacing: .12em; }
+  #oda .st-fiyat { font: 900 clamp(30px, 3vw, 40px)/1 system-ui; color: var(--ink); white-space: nowrap; display: flex; align-items: baseline; gap: 6px; } #oda .st-fiyat small { font: 800 15px system-ui; color: var(--muted); }
+  #oda .st-tur { font: 800 18px system-ui; color: #B91C1C; } html.gece #oda .st-tur { color: #FCA5A5; }
+  #oda .st-yazi { margin: 0; padding-left: 14px; border-left: 3px solid rgba(220,38,38,.35); font-size: 15.5px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+  #oda .st-gecer { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; } #oda .st-gecer span { font: 800 11px system-ui; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin-right: 4px; }
+  #oda .st-gecer i { font: 700 13px system-ui; font-style: normal; padding: 5px 12px; border-radius: 99px; background: rgba(22,163,74,.14); color: #15803D; } html.gece #oda .st-gecer i { color: #86EFAC; }
+  #oda .st-gitmez { margin: 0; font-size: 13px; color: var(--muted); }
+  #oda .a-satis > small { display: block; font-size: 12px; line-height: 1.5; color: var(--muted); }
+  #oda .a-btn.st-al { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 54px; border: 0; border-radius: 16px; background: #DC2626; color: #fff; font: 800 17px system-ui; box-shadow: 0 14px 26px -14px #DC2626; }
+  #oda .a-btn.st-al:hover { background: #B91C1C; } #oda .a-btn.st-al.bekle { background: rgba(220,38,38,.14); color: #B91C1C; cursor: default; box-shadow: none; } html.gece #oda .a-btn.st-al.bekle { color: #FCA5A5; }
   #oda .a-cita.sat { background: linear-gradient(180deg, #FECACA, #F5A3A3); color: #7F1D1D; } #oda .a-cita.sat.sec, #oda .a-cita.sat.satilik { background: linear-gradient(180deg, #F87171, #DC2626); color: #fff; }
   #oda .a-satyazi { color: #DC2626; font-weight: 800; }
   #oda .satK.satilik { box-shadow: var(--golge), inset 0 0 0 2px #DC2626; } #oda .satK h3 .sag { color: #B91C1C; } html.gece #oda .satK h3 .sag { color: #FCA5A5; }

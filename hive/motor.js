@@ -169,9 +169,17 @@ export async function kovanMotoru(host, { onTik, onUzerinde } = {}) {
       kat.petek.addChild(c);
       const yazi = new Text({ text: h.p.isim + '.nim', style: { fontFamily: 'system-ui, Segoe UI, sans-serif', fontWeight: '700', fontSize: 30, fill: T.yazi, stroke: { color: T.yaziKenar, width: 7 } } });
       yazi.anchor.set(0.5); yazi.taban = Math.min(0.4, (R0 * 1.62) / Math.max(1, yazi.width)); yazi.scale.set(yazi.taban); yazi.position.set(h.x, h.y + R0 * 0.8); kat.yazi.addChild(yazi);
-      let etiket = null;   // a for-sale cell carries a small red tag on its top edge (the page sets the word in its language)
-      if (sat) { etiket = new Text({ text: globalThis.HIVE_SATIS_ETIKET || 'FOR SALE', style: { fontFamily: 'system-ui, Segoe UI, sans-serif', fontWeight: '800', fontSize: 24, letterSpacing: 1.5, fill: '#FFFFFF', stroke: { color: '#B91C1C', width: 9 } } });
-        etiket.anchor.set(0.5); etiket.taban = 0.36; etiket.scale.set(0.36); etiket.position.set(h.x, h.y - R0 * 0.94); kat.yazi.addChild(etiket); }
+      let etiket = null;   // a for-sale cell carries a band that travels round its own wall: the word and the price, letter by letter (the page gives the text in its language)
+      if (sat) {
+        const soz = (globalThis.HIVE_SATIS_YAZI ? globalThis.HIVE_SATIS_YAZI(h.p.satis.fiyat) : 'FOR SALE') + '  \u2022  ', ro = R0 * 0.858, cevre = 6 * ro;
+        const stil = { fontFamily: 'system-ui, Segoe UI, sans-serif', fontWeight: '900', fontSize: 48, fill: '#FFFFFF', stroke: { color: '#8F1414', width: 10 } };
+        const olc = [...soz].map((ch) => { const t = new Text({ text: ch === ' ' ? 'i' : ch, style: stil }); return { ch, t, en: t.width - 8 }; });
+        const birim = olc.reduce((a, o) => a + o.en, 0), kat0 = 0.15, tekrar = Math.max(1, Math.floor(cevre / (birim * kat0))), olcek = Math.min(kat0, cevre / (birim * tekrar)), ara = (cevre - birim * olcek * tekrar) / (olc.length * tekrar);
+        etiket = new Container(); etiket.harf = []; etiket.ro = ro; etiket.cevre = cevre; let yol = 0;
+        for (let n = 0; n < tekrar; n++) for (const o of olc) { const en = o.en * olcek + ara;
+          if (o.ch !== ' ') { const t = n ? new Text({ text: o.ch, style: stil }) : o.t; t.anchor.set(0.5); t.scale.set(olcek); etiket.addChild(t); etiket.harf.push({ t, s: yol + en / 2 }); }
+          yol += en; }
+        c.addChild(etiket); }
       h.g = { c, duvar, id, parla, yazi, etiket, site: !!h.p.site }; h.ari ||= [];
     }
   }
@@ -257,7 +265,10 @@ export async function kovanMotoru(host, { onTik, onUzerinde } = {}) {
       if (h.p.site) h.g.parla.alpha = 0.32 + 0.16 * Math.sin(zaman * 1.4 + h.x * 0.01);
       if (h.fener) h.fener.alpha = 0.34 + 0.12 * Math.sin(zaman * 1.1 + h.y * 0.013);
       h.g.yazi.visible = yaziGor; h.g.yazi.alpha = h.soluk ? 0.25 : 1; h.g.yazi.scale.set(Math.min(h.g.yazi.taban, 0.5 / Math.max(1, kam.z)));
-      if (h.g.etiket) { h.g.etiket.visible = yaziGor && !h.soluk; h.g.etiket.scale.set(Math.min(h.g.etiket.taban, 0.45 / Math.max(1, kam.z))); }
+      if (h.g.etiket) { const e = h.g.etiket; e.visible = r > 22;   // the band is part of the cell; it hides only when the cell is tiny
+        if (e.visible) { const kay = e.cevre - (zaman * e.ro * 0.16) % e.cevre;
+          for (const f of e.harf) { const s = (f.s + kay) % e.cevre, k = Math.floor(s / e.ro) % 6, u = s / e.ro - Math.floor(s / e.ro), a = Math.PI / 3 * k - Math.PI / 2, b = a + Math.PI / 3;
+            f.t.position.set(e.ro * (Math.cos(a) + (Math.cos(b) - Math.cos(a)) * u), e.ro * (Math.sin(a) + (Math.sin(b) - Math.sin(a)) * u)); f.t.rotation = a + Math.PI * 2 / 3; } } }
     }
     // ring and beeswax drops of a newborn cell
     kat.dogum.clear();

@@ -260,9 +260,11 @@ const SITE_UCRETI = Math.round(Number(process.env.SITE_UCRETI_NIM || 0) * LUNA);
 const SITE_UCRET_ADRES = String(process.env.SITE_UCRET_ADRES || '').replace(/\s/g, '').toUpperCase();
 const SITE_UCRET_USD = Number(process.env.SITE_UCRETI_USD || 0) || null;
 const SITE_UCRET_BASLANGIC = Number(process.env.SITE_UCRET_BASLANGIC || 0) || Date.UTC(2026, 11, 1);
+// names the operator lets upload without the fee (SITE_UCRETSIZ=name1,name2)
+const SITE_UCRETSIZ = new Set(String(process.env.SITE_UCRETSIZ || '').split(',').map((x) => x.trim()).filter(Boolean));
 const siteUcretiVar = () => SITE_UCRETI > 0 && /^NQ[0-9]{2}[0-9A-Z]{32}$/.test(SITE_UCRET_ADRES);
 function siteUcretsiz(n) {
-  if (!siteUcretiVar() || veri.siteUcret?.[n]?.durum === 'odendi') return true;
+  if (!siteUcretiVar() || SITE_UCRETSIZ.has(n) || veri.siteUcret?.[n]?.durum === 'odendi') return true;
   const s = veri.siteler[n];
   if (s && s.yayin < SITE_UCRET_BASLANGIC) { (veri.siteUcret ||= {})[n] = { durum: 'odendi', eski: true, zaman: Date.now() }; kirli = true; return true; }
   return false;

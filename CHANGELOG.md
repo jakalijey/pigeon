@@ -4,6 +4,15 @@ What changed in Pigeon, newest first. The app at <https://pigeon.heylogram.com> 
 
 Versions: the app and its server are numbered here (0.x while the name rules can still grow). The SDK has its own number on npm as [`pigeon-nim`](https://www.npmjs.com/package/pigeon-nim); a release that changes it says so.
 
+## 0.15.1 (9 December 2026): One payment, and buy where you are
+
+After the first real sale on mainnet (`lavanta.nim`, with its site and guest book, for 2 NIM):
+
+- **One payment buys the name.** The Buy button now sends the whole price to the seller at once; the reserve step is gone from the screens (the rule still allows it). Right before the wallet opens, the app checks that the name is still listed at that price and that nobody holds it.
+- **Buy on the cell's own page.** The red card in Hive has its own Buy button; it no longer sends you to Pigeon.
+- **The tag travels round the cell.** "For sale" and the price run as a band along the cell's own wall, so it never reads as the neighbour's. The sale card on a cell's page has a calmer layout: the price large, what goes to the buyer as chips, one wide button.
+- **Hive operators** can let chosen names upload without the fee (`SITE_UCRETSIZ=name1,name2`).
+
 ## 0.15.0 (9 December 2026): Buy a listed name
 
 - **Buy in two steps, paid straight to the seller.** On "Names for sale" every listed name has a Buy button. First the buyer reserves the name with a deposit (2% of the price, 1 NIM at least): for 30 minutes it is held for them alone and the price cannot change. Then they pay the rest, and the name moves to their wallet by itself. Both payments go from the buyer's wallet to the seller's; Pigeon and the registry never hold money. The deposit is part of the price and is not returned if the buyer does not finish.
