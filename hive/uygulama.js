@@ -76,7 +76,7 @@ async function yukle() {
   const j = await fetch(API + '/api/hive?ornek=' + (ornekli ? 1 : 0) + '&deneme=' + (new URLSearchParams(location.search).get('deneme') || 0)).then((r) => r.json());
   canli = !!j.canli; $('ornekKutu').style.display = canli ? 'none' : '';
   petekler = j.petekler; defterAdres = j.defterAdres || null;
-  globalThis.HIVE_SATIS_ETIKET = L('SATILIK', 'FOR SALE');
+  globalThis.HIVE_SATIS_YAZI = (fiyat) => `${L('SATILIK', 'FOR SALE')}  ${sayiYaz(fiyat / 1e5)} NIM`;
   const n = petekler.length, yer = kovanYer(n), sonra = kovanYer(n + Math.max(8, Math.ceil(n * 0.5)));
   const eski = new Map(hucre.map((h) => [h.p.isim, h]));
   hucre = petekler.map((p, i) => { const e = eski.get(p.isim) || {}; e.p = p; [e.x, e.y] = yer[i]; return e; });
@@ -1024,6 +1024,7 @@ async function islem(ne, el) {
   const p = secili.p;
   if (ne === 'giris') return girisYap(p, el);
   if (ne === 'sekme') { satOku(); odaSekme = el.dataset.sekme; return odaCiz(false); }
+  if (ne === 'satAl') return satinAl(el, p);
   if (ne.startsWith('sat') && ne !== 'sat') return satIslem(ne, el, p);
   if (ne === 'tema') return $('temaDug')?.click();
   if (ne === 'dil') return dilDegistir();
@@ -1381,12 +1382,15 @@ function satisKart(p) {
   const gecer = s.site ? [L('İsim', 'The name'), L('Site dosyaları', 'The site files'), ...(s.veri ? [L('Hive verileri', 'Its data in Hive')] : [])] : [L('İsim', 'The name')];
   const gitmez = s.site && !s.veri ? L('Site verisini dışarıda tutuyorsa o veriler geçmez; dışarıda, sahibinde kalır.', 'Data the site keeps elsewhere does not move; it stays outside, with the owner.')
     : !s.site && p.site ? L('Site satışa dahil değil.', 'The site is not part of the sale.') : '';
-  return `<div class="a-satis"><div class="st-ust"><span class="st-etiket">${L('SATILIK', 'FOR SALE')}</span><b>${satisTur(s)}</b><span class="st-fiyat">${sayiYaz(s.fiyat / 1e5)} <small>NIM</small></span></div>
+  const kalan = s.ayrildi > Date.now() ? Math.max(1, Math.ceil((s.ayrildi - Date.now()) / 60e3)) : 0;
+  return `<div class="a-satis"><div class="st-ust"><span class="st-etiket">${L('SATILIK', 'FOR SALE')}</span><span class="st-fiyat">${sayiYaz(s.fiyat / 1e5)}<small>NIM</small></span></div>
+    <b class="st-tur">${satisTur(s)}</b>
     ${s.yazi ? `<p class="st-yazi">${esc(s.yazi)}</p>` : ''}
-    <ul>${gecer.map((g) => `<li>${L('Alıcıya geçer: ', 'Goes to the buyer: ')}<b>${g}</b></li>`).join('')}${gitmez ? `<li class="yok">${gitmez}</li>` : ''}</ul>
-    ${s.ayrildi > Date.now() ? `<button class="a-btn st-al bekle" type="button" disabled>${L(`Ayrıldı · ${Math.max(1, Math.ceil((s.ayrildi - Date.now()) / 60e3))} dk`, `Reserved · ${Math.max(1, Math.ceil((s.ayrildi - Date.now()) / 60e3))} min`)}</button>`
-      : p.ornek ? '' : `<a class="a-btn st-al" href="https://pigeon.heylogram.com/#b=${encodeURIComponent(p.isim)}" target="_blank" rel="noopener">${L('Güvercin’de satın al', 'Buy in Pigeon')}</a>`}
-    <small>${L(`Fiyatı sahibi koydu; zincirde, sahibinin imzasıyla yazılı. Alıcı önce küçük bir kaporayla ayırır, sonra kalanı öder; ikisi de doğrudan sahibinin cüzdanına gider, para Hive'da durmaz. Etiket ${satisGun(s)} gün sonra kendiliğinden kalkar.`, `The owner set this price; it is on chain under the owner's signature. A buyer reserves with a small deposit, then pays the rest; both go straight to the owner's wallet and Hive never holds money. The tag comes down by itself in ${satisGun(s)} days.`)}</small></div>`;
+    <div class="st-gecer"><span>${L('Alıcıya geçer', 'Goes to the buyer')}</span>${gecer.map((g) => `<i>${g}</i>`).join('')}</div>
+    ${gitmez ? `<p class="st-gitmez">${gitmez}</p>` : ''}
+    ${kalan ? `<button class="a-btn st-al bekle" type="button" disabled>${L(`Ayrıldı · ${kalan} dk`, `Reserved · ${kalan} min`)}</button>`
+      : p.ornek ? '' : `<button class="a-btn st-al" type="button" data-is="satAl">${L('Satın al', 'Buy')} · ${sayiYaz(s.fiyat / 1e5)} NIM</button>`}
+    <small>${L(`Ödeme doğrudan sahibinin cüzdanına gider; zincirde görününce isim alıcıya geçer. Para Hive'da durmaz. Fiyat zincirde, sahibinin imzasıyla yazılı; etiket ${satisGun(s)} gün sonra kendiliğinden kalkar.`, `The payment goes straight to the owner's wallet; the name moves to the buyer when the chain shows it. Hive never holds money. The price is on chain under the owner's signature; the tag comes down by itself in ${satisGun(s)} days.`)}</small></div>`;
 }
 
 var satAkis = null, defterAdres = null;   // the owner's answers on the Sell tab, kept while they move between steps
@@ -1396,7 +1400,7 @@ function satHtml(d) {
   const p = d.p, s = p.satis, f = satAkisAl(p);
   const zip = !!(p.site && !p.site.dis && p.site.adres), dis = !!p.site?.dis, veriVar = (p.db?.koleksiyon || 0) > 0;
   const bas = `<h3>${L('Sat', 'Sell')} · ${esc(p.isim)}.nim<span class="sag">${L('fiyatı sen koyarsın', 'you set the price')}</span></h3>`;
-  const yakinda = `<div class="not st-yakinda">${L('Fiyatın zincire kendi imzanla yazılır. Alıcı Güvercin’de önce küçük bir kaporayla ismi 30 dakikalığına ayırır, sonra kalanı öder; ikisi de doğrudan senin cüzdanına gelir. Fiyat ödenince isim kendiliğinden alıcıya geçer. Biri ayırmışken fiyatı değiştiremez, etiketi kaldıramazsın; onun dışında istediğin an değiştirirsin.', 'Your price is written on chain under your own signature. In Pigeon a buyer first reserves the name for 30 minutes with a small deposit, then pays the rest; both come straight to your wallet. When the price is paid the name moves to the buyer by itself. While someone holds a reservation you cannot change the price or take the tag down; otherwise change it whenever you like.')}</div>`;
+  const yakinda = `<div class="not st-yakinda">${L('Fiyatın zincire kendi imzanla yazılır. Alıcı fiyatı doğrudan senin cüzdanına öder; ödeme zincirde görününce isim kendiliğinden alıcıya geçer. İstediğin an fiyatı değiştirir ya da etiketi kaldırırsın.', 'Your price is written on chain under your own signature. A buyer pays the price straight to your wallet; when the chain shows the payment the name moves to the buyer by itself. Change the price or take the tag down whenever you like.')}</div>`;
   if (s && !f.duzenle) return bas + `<div class="st-durum"><span class="st-etiket">${L('SATILIKTA', 'FOR SALE')}</span><b>${sayiYaz(s.fiyat / 1e5)} NIM</b><span>${satisTur(s)} · ${L(`${satisGun(s)} gün kaldı`, `${satisGun(s)} days left`)}</span></div>
     ${s.yazi ? `<p class="st-yazi">${esc(s.yazi)}</p>` : ''}
     <div class="not">${L('Kovanda peteğin kırmızı. Petek sayfanda ve Güvercin\'deki "Satılık isimler" bölümünde görünüyor.', 'Your cell is red in the hive. It shows on your cell page and under "Names for sale" in Pigeon.')}</div>
@@ -1496,6 +1500,39 @@ async function satIslem(ne, el, p) {
     bildir(tamam ? L(`${p.isim}.nim satılığa çıktı. Peteğin kovanda kırmızı.`, `${p.isim}.nim is for sale. Your cell is red in the hive.`) : L('Zincirde henüz görünmedi. İsmin sahibi olan cüzdanla gönderdiğinden emin ol.', 'Not on chain yet. Make sure you sent it with the wallet that owns the name.'));
     return odaAcik && secili?.p.isim === p.isim ? odaCiz(false) : null;
   }
+}
+
+// A visitor buys the name on the cell's own page: one payment of the whole price to the owner's wallet, with the note the registry reads
+// ("ayir:<name>:<price>", rules.mjs). The owner's address and the price are checked against the registry itself right before the wallet opens.
+async function satinAl(el, p) {
+  if (el.classList.contains('bekle')) return;
+  const s = p.satis; if (!s) return;
+  const c = await cuzdan(); if (!c?.sendBasicTransactionWithData) return bildir(L('Cüzdan yok: Nimiq Pay ya da Heylogram Wallet ile aç', 'No wallet: open in Nimiq Pay or with Heylogram Wallet'));
+  const sade = (a) => String(a || '').replace(/\s/g, '').toUpperCase();
+  const benim = (await c.listAccounts().catch(() => [])).map((a) => sade(typeof a === 'string' ? a : a?.address));
+  if (benim.includes(sade(p.adres))) return bildir(L('Bu isim zaten senin.', 'This name is already yours.'));
+  // two taps: the second one names the amount and the seller once more
+  if (el.dataset.emin !== '1') { el.dataset.emin = '1'; el.textContent = L(`Evet: ${sayiYaz(s.fiyat / 1e5)} NIM gönder`, `Yes: send ${sayiYaz(s.fiyat / 1e5)} NIM`); return; }
+  el.classList.add('bekle');
+  const kayit = await fetch('https://api.heylogram.com/pigeon/api/name/' + encodeURIComponent(p.isim)).then((r) => r.json()).catch(() => null);
+  if (!kayit?.sale || sade(kayit.address) !== sade(p.adres) || kayit.sale.price !== s.fiyat || (kayit.sale.reserved && Date.now() < kayit.sale.reserved.until)) { bildir(L('Satış bilgisi değişmiş; sayfa yenilendi.', 'The listing changed; the page was refreshed.')); await yukle().catch(() => {}); return odaCiz(false); }
+  try {
+    const r = await c.sendBasicTransactionWithData({ recipient: kayit.address, value: s.fiyat, fee: 0, data: `ayir:${p.isim}:${Math.round(s.fiyat / 1e5)}` });
+    if (r?.error) throw new Error(r.error.message || 'reddedildi');
+  } catch (e) {
+    const m = String(e?.message || e);
+    bildir(/cancel|denied|reject|reddedildi|closed/i.test(m) ? L('Vazgeçildi; para gitmedi.', 'Cancelled; no money moved.') : /exceeds balance|insufficient|not enough/i.test(m) ? L('Bakiyen bu fiyata yetmiyor.', 'Your balance does not cover this price.') : L('Gönderilemedi, para gitmedi. Biraz sonra tekrar dene.', 'Not sent, no money moved. Try again in a moment.'));
+    return odaCiz(false);
+  }
+  bildir(L('Ödeme gönderildi. Zincir bekleniyor…', 'Payment sent. Waiting for the chain…'));
+  for (let i = 0; i < 30; i++) {
+    await new Promise((r) => setTimeout(r, 4000));
+    await yukle().catch(() => {});
+    const h = hucre.find((x) => x.p.isim === p.isim);
+    if (h && benim.includes(sade(h.p.adres))) { bildir(L(`${p.isim}.nim artık senin. Peteğine girmek için cüzdanınla imza at.`, `${p.isim}.nim is yours now. Sign with your wallet to step into your cell.`)); return odaAcik && secili?.p.isim === p.isim ? odaCiz(false) : null; }
+  }
+  bildir(L('Zincirde henüz görünmedi; biraz sonra sayfayı yenile.', 'Not on chain yet; refresh the page in a moment.'));
+  return odaAcik && secili?.p.isim === p.isim ? odaCiz(false) : null;
 }
 
 // the "For sale" filter beside the search box: the other cells fade, and a short list opens (all / with a site / name only)
