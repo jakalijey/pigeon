@@ -4,6 +4,12 @@ What changed in Pigeon, newest first. The app at <https://pigeon.heylogram.com> 
 
 Versions: the app and its server are numbered here (0.x while the name rules can still grow). The SDK has its own number on npm as [`pigeon-nim`](https://www.npmjs.com/package/pigeon-nim); a release that changes it says so.
 
+## 0.15.2 (10 December 2026): A for-sale cell is capped with wax
+
+- **The cell is sealed, like comb honey at the market.** A cell that is for sale now has red walls and its well is capped with a dome of beeswax. "For sale", the price and the name (`name.nim`) are pressed into the wax, so the tag belongs to the cell itself and never reads as the neighbour's. It replaces the band that ran along the wall in 0.15.1.
+- **It moves a little.** A soft light passes over the wax, and at night the wax glows from inside. The cell's floating name label is hidden while the cap shows, so the two never overlap.
+- Cells that are not for sale look exactly as before.
+
 ## 0.15.1 (9 December 2026): One payment, and buy where you are
 
 After the first real sale on mainnet (`lavanta.nim`, with its site and guest book, for 2 NIM):
