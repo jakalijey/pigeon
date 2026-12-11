@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@nimiq/core": "^2.22.0",
+    "@nimiq/core": "^2.24.0",
     "@nimiq/identicons": "^1.6.2"
   }
 }
