@@ -4,6 +4,10 @@ What changed in Pigeon, newest first. The app at <https://pigeon.heylogram.com> 
 
 Versions: the app and its server are numbered here (0.x while the name rules can still grow). The SDK has its own number on npm as [`pigeon-nim`](https://www.npmjs.com/package/pigeon-nim); a release that changes it says so.
 
+## 0.15.4 (11 December 2026): Hive on PixiJS 8.23
+
+- **Hive's renderer is updated from PixiJS 8.19 to 8.23.** No visible change: the hive, for-sale caps, labels, branch and night mode render the same, with no console errors and flat memory across redraws.
+
 ## 0.15.3 (11 December 2026): Hive no longer piles up memory
 
 - **Hive frees what it redraws.** The page reads the registry every 5 seconds and redraws the hive. Until now the old cells, labels and the wax caps of for-sale cells were taken off the screen but never freed, so a tab left open kept growing: in a 2.5 minute test 260 GPU textures were created and none released. Now the old ones are released on every redraw and the count stays flat (about 38). Nothing looks different.
