@@ -14,8 +14,8 @@ jobs:
       run:
         working-directory: server
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       # the rule tests need no packages: rules.mjs and vaults.mjs use only Node itself
@@ -27,8 +27,8 @@ jobs:
       run:
         working-directory: sdk
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       # fake wallet and fake server: no network, no packages
@@ -37,8 +37,8 @@ jobs:
   web:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       # the web build takes the Identicons from server/node_modules
@@ -57,8 +57,8 @@ jobs:
       NIMIQ_CORE: file://${{ github.workspace }}/server/node_modules/@nimiq/core/nodejs/index.mjs
       IDENTICONS: ${{ github.workspace }}/server/node_modules/@nimiq/identicons/dist/identicons.bundle.min.js
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - run: npm ci
