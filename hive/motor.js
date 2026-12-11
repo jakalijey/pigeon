@@ -138,6 +138,12 @@ export async function kovanMotoru(host, { onTik, onUzerinde } = {}) {
   const kam = { x: 0, y: 0, z: 1, hx: 0, hy: 0, hz: 1 };
   let hucre = [], bos = [], secili = null, elle = false, tween = null, dalisOnce = null;
   const idDoku = new Map();
+  function bosalt(kap) {
+    for (const ch of kap.removeChildren()) {
+      for (const alt of ch.children || []) if (alt.kap) alt.kap.texture.destroy(true);
+      ch.destroy({ children: true, context: true });
+    }
+  }
   function identiconDoku(adres, img) { if (!idDoku.has(adres) && img) idDoku.set(adres, Texture.from(img)); return idDoku.get(adres); }
 
   // ---- branch + stem + shadow (sized to the hive)
@@ -147,7 +153,7 @@ export async function kovanMotoru(host, { onTik, onUzerinde } = {}) {
   const dalY = () => (W() < 760 ? 194 : 112);
   const dalP = (u) => [u * W(), dalY() + Math.sin(u * 4.6 + 0.4) * 10 - (u - 0.5) * 22];
   function ekranDalCiz() {
-    const g = ekranDal.dal, gg = ekranDal.golge; g.clear(); gg.clear(); ekranDal.yaprak.removeChildren(); yapraklar.length = 0;
+    const g = ekranDal.dal, gg = ekranDal.golge; g.clear(); gg.clear(); bosalt(ekranDal.yaprak); yapraklar.length = 0;
     const yol = (gr, dx, dy, en, renk, alfa = 1) => { gr.moveTo(...dalP(-0.05).map((v, i) => v + [dx, dy][i])); for (let i = 1; i <= 60; i++) { const [x, y] = dalP(-0.05 + i / 60 * 1.1); gr.lineTo(x + dx, y + dy); } gr.stroke({ width: en, color: renk, alpha: alfa, cap: 'round', join: 'round' }); };
     yol(gg, 8, 20, DAL_EN, GECE ? 0x000000 : 0x6E4A1E, GECE ? 0.35 : 0.14);
     yol(g, 0, 0, DAL_EN, GECE ? 0x24140A : 0x6B4526); yol(g, 0, -4, DAL_EN * 0.64, GECE ? 0x3B2414 : 0x8A5E36); yol(g, 0, -8, DAL_EN * 0.18, GECE ? 0xC27A2A : 0xB98A5A, GECE ? 0.45 : 0.8);
@@ -172,7 +178,7 @@ export async function kovanMotoru(host, { onTik, onUzerinde } = {}) {
     g.moveTo(bx - 2, by).lineTo(bx + 3, by).lineTo(tx + alt * 0.27, ty).lineTo(tx - alt * 0.13, ty).closePath().fill({ color: 0xFCE0A0, alpha: 0.8 });
   }
   function dalCiz() {
-    kat.golge.removeChildren(); if (!hucre.length) return;
+    bosalt(kat.golge); if (!hucre.length) return;
     const xs = hucre.map((h) => h.x), ys = hucre.map((h) => h.y), ust = Math.min(...ys), alt = Math.max(...ys);
     // the hive's soft shadow on the ground
     const gs = new Sprite(DOKU.golge); gs.anchor.set(0.5); gs.position.set((Math.max(...xs) + Math.min(...xs)) / 2 + R0 * 1.4, (ust + alt) / 2 + R0 * 1.6);
@@ -183,10 +189,10 @@ export async function kovanMotoru(host, { onTik, onUzerinde } = {}) {
   const ols = 1 / S;
   function petekSprite(doku, x, y) { const s = new Sprite(doku); s.anchor.set(0.5, 0.5 - 0.12 / (2 * (1 + PD))); s.scale.set(ols); s.position.set(x, y); return s; }
   function kur() {
-    kat.petek.removeChildren(); kat.yer.removeChildren(); kat.yazi.removeChildren();
+    bosalt(kat.petek); bosalt(kat.yer); bosalt(kat.yazi);
     for (const [x, y] of bos) { const s = petekSprite(DOKU.yer, x, y); s.alpha = 0.32; kat.yer.addChild(s); }
     for (const h of hucre) {
-      const c = new Container(); c.position.set(h.x, h.y);
+      const c = new Container(); c.position.set(h.x, h.y); h.fener = null;
       if (GECE && h.p.site) { const p = new Sprite(DOKU.isik); p.anchor.set(0.5); p.width = p.height = R0 * 5.2; p.tint = 0xFFA640; p.alpha = 0.42; p.blendMode = 'add'; c.addChild(p); h.fener = p; }
       const sat = !!h.p.satis, duvar = petekSprite(sat ? (h.p.site ? DOKU.balSat : DOKU.bosSat) : h.p.site ? DOKU.bal : DOKU.bos, 0, 0); c.addChild(duvar);
       const id = new Sprite(Texture.EMPTY); id.anchor.set(0.5); id.position.set(R0 * 0.035, R0 * 0.07); c.addChild(id);

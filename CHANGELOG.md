@@ -4,6 +4,10 @@ What changed in Pigeon, newest first. The app at <https://pigeon.heylogram.com> 
 
 Versions: the app and its server are numbered here (0.x while the name rules can still grow). The SDK has its own number on npm as [`pigeon-nim`](https://www.npmjs.com/package/pigeon-nim); a release that changes it says so.
 
+## 0.15.3 (11 December 2026): Hive no longer piles up memory
+
+- **Hive frees what it redraws.** The page reads the registry every 5 seconds and redraws the hive. Until now the old cells, labels and the wax caps of for-sale cells were taken off the screen but never freed, so a tab left open kept growing: in a 2.5 minute test 260 GPU textures were created and none released. Now the old ones are released on every redraw and the count stays flat (about 38). Nothing looks different.
+
 ## 0.15.2 (10 December 2026): A for-sale cell is capped with wax
 
 - **The cell is sealed, like comb honey at the market.** A cell that is for sale now has red walls and its well is capped with a dome of beeswax. "For sale", the price and the name (`name.nim`) are pressed into the wax, so the tag belongs to the cell itself and never reads as the neighbour's. It replaces the band that ran along the wall in 0.15.1.
